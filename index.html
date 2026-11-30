@@ -142,7 +142,7 @@ svg{flex-shrink:0}
 <input type="file" id="importpick" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const VERSION = '2026-11-19a';
+const VERSION = '2026-11-30a';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -643,7 +643,7 @@ function profileHTML(c, wide) {
     </div>
     <div class="row g14">${avatar(c, 72)}<div class="stack g4 grow">
       <input class="field" data-f="cname" data-c="${c.id}" value="${esc(c.name)}" placeholder="Name" aria-label="Name" style="font-family:var(--serif);font-size:30px;font-weight:500;line-height:1.2;letter-spacing:-.01em">
-      <div class="small muted">${esc(charBooksLabel(c))}</div></div></div>
+      <button class="small muted" data-a="go" data-v="charsettings" style="all:unset;cursor:pointer;font-size:13px;color:var(--muted)" aria-label="Change which books ${esc(c.name || 'this character')} is in">${esc(charBooksLabel(c))} · <span style="color:var(--accent);font-weight:600">Change book</span></button></div></div>
     <div class="imgs">${imgs}<button class="add" data-a="addImg" data-c="${c.id}" aria-label="Add an image">${I.plus}Image</button></div>
     <label class="stack g6"><span class="label">Jot something down</span>
       <span class="jot"><input id="jot" placeholder="No heading needed…" data-c="${c.id}" enterkeyhint="done"><button class="go" data-a="jot" data-c="${c.id}" aria-label="Save note" style="color:var(--on-accent)">${I.arrow}</button></span></label>
@@ -714,7 +714,7 @@ function charSettingsHTML(c) {
   return `<div class="screen nonav narrow"><div class="row g12"><button class="btn-round" data-a="go" data-v="profile" aria-label="Back">${I.back}</button><h1 style="font-size:26px">${nm}'s settings</h1></div>
     <div class="stack g10"><div class="label">Pronouns</div><div class="seg">${['she', 'he', 'they', 'other'].map(p => `<button class="${(c.pronLabel || c.pron) === p ? 'on' : ''}" data-a="pron" data-c="${c.id}" data-p="${p}">${p}</button>`).join('')}</div>
       <div class="tiny muted">Start blocks read right for ${nm}. “Other” uses they/them.</div></div>
-    <div class="stack g10"><div class="label">Shows up in</div><div class="row g8 wrap">${bookChips}</div></div>
+    <div class="stack g10"><div class="label">Shows up in</div><div class="tiny muted" style="margin-top:-4px">Tap the wrong book to take ${nm} out, and the right one to put ${nm} in. Everything on ${nm}'s page stays.</div><div class="row g8 wrap">${bookChips}</div></div>
     <div class="stack g10"><div class="label">${nm}'s blocks</div>
       <div class="card list-rows">${c.blocks.map((b, i) => `<div class="srow">
         <span class="stack"><button class="btn-icon muted" style="height:22px;${i === 0 ? 'opacity:.3' : ''}" data-a="mvBlock" data-c="${c.id}" data-b="${b.id}" data-d="-1" aria-label="Move up">${I.up}</button><button class="btn-icon muted" style="height:22px;${i === c.blocks.length - 1 ? 'opacity:.3' : ''}" data-a="mvBlock" data-c="${c.id}" data-b="${b.id}" data-d="1" aria-label="Move down">${I.dn}</button></span>
@@ -851,15 +851,15 @@ function renderSheet() {
   if (UI.sheet === 'newChar') {
     const bs = scopeBooks() || [];
     const sc = UI.scope;
-    const all = sc.startsWith('series:') ? seriesBooks(sc.slice(7)) : sc.startsWith('book:') ? bs : sc.startsWith('world:') ? worldBooks(sc.slice(6)) : orderedBooks();
-    const opts = all.map(b => `<button class="chip ${d.books.includes(b.id) ? 'on' : ''}" data-a="ncBook" data-id="${b.id}">${esc(sc.startsWith('series:') ? bookName(b) : bookChipLabel(b))}</button>`).join('');
+    const all = orderedBooks();
+    const opts = all.map(b => `<button class="chip ${d.books.includes(b.id) ? 'on' : ''}" data-a="ncBook" data-id="${b.id}" aria-pressed="${d.books.includes(b.id)}">${esc(bookChipLabel(b))}</button>`).join('');
     const wholeOn = sc.startsWith('series:') && all.length && all.every(b => d.books.includes(b.id));
     const pf = d.pron === 'other' ? 'they' : d.pron;
     const preview = S.settings.startBlocks.map(sb => fill(sb.tpl, pf)).join(' · ');
     h = sheetFrame('New character', `
       <div class="row g14"><button style="width:76px;height:76px;border-radius:38px;border:1.5px dashed var(--dash);background:${d.image ? `url('${d.image}') center/cover` : 'var(--card)'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;color:var(--muted);flex-shrink:0" data-a="ncImg" aria-label="Start with an image">${d.image ? '' : I.image + 'Image'}</button>
         <label class="stack g6 grow"><span class="label">Name</span><input data-f="sd" data-k="name" value="${esc(d.name)}" placeholder="Or “the bartender”" autofocus style="width:100%;min-width:0;border:none;border-bottom:2px solid var(--accent);outline:none;background:transparent;font-family:var(--serif);font-size:24px;padding:4px 0 8px"></label></div>
-      ${all.length ? `<div class="stack g10"><div class="label">Shows up in</div><div class="row g8 wrap">${opts}${sc.startsWith('series:') ? `<button class="chip ${wholeOn ? 'on' : ''}" data-a="ncWhole">Whole series</button>` : ''}</div></div>`
+      ${all.length ? `<div class="stack g10"><div class="label">Shows up in</div><div class="tiny muted" style="margin-top:-4px">Tap a book to add or remove it. You can change this later too.</div><div class="row g8 wrap">${opts}${sc.startsWith('series:') ? `<button class="chip ${wholeOn ? 'on' : ''}" data-a="ncWhole">Whole series</button>` : ''}</div></div>`
         : ''}
       <div class="stack g10"><div class="label">Pronouns <span style="font-weight:400">· optional, makes the blocks read right</span></div>
         <div class="seg">${['she', 'he', 'they', 'other'].map(p => `<button class="${d.pron === p ? 'on' : ''}" data-a="ncPron" data-p="${p}">${p}</button>`).join('')}</div></div>
