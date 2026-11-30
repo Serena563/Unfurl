@@ -142,7 +142,7 @@ svg{flex-shrink:0}
 <input type="file" id="importpick" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const VERSION = '2026-11-16d';
+const VERSION = '2026-11-19a';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -280,7 +280,7 @@ const store = {
 let saveTimer = null;
 function save(soon) {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => store.set('state', JSON.parse(JSON.stringify(S))), soon ? 0 : 400);
+  saveTimer = setTimeout(() => { try { ufMark(); } catch (e) {} store.set('state', JSON.parse(JSON.stringify(S))); }, soon ? 0 : 400);
   try { const { view, charId, scope, chip, connFocus } = UI; localStorage.setItem('unfurl_ui', JSON.stringify({ view, charId, scope, chip, connFocus })); } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
@@ -819,13 +819,8 @@ function settingsHTML(wide) {
     <section class="stack g10"><h2 class="h2">Look</h2>
       <button class="card row between g12" style="padding:14px 16px;text-align:left;width:100%" data-a="dark"><span style="font-size:15px;font-weight:500">Dark mode</span>${tog(st.dark)}</button>
       <div class="small muted">Each book keeps its own colour theme. Change it under Books.</div></section>
-    <section class="stack g10"><h2 class="h2">Backup</h2>
-      ${dbx ? `<button class="btn-dark" data-a="dbxUp">${I.cloud} Back up to Dropbox</button>
-        <div class="row between"><span class="small muted">Last backup: ${st.lastBackup ? new Date(st.lastBackup).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet'}</span><button class="btn-text" data-a="dbxDown">Restore</button></div>
-        <button class="btn-text muted" style="justify-content:flex-start;color:var(--muted)" data-a="dbxOff">Disconnect Dropbox</button>`
-      : `<div class="card pad stack g10"><div style="font-size:14px;line-height:1.45">Connect Dropbox once, then back up with one tap. Paste the app key from your Dropbox App Console (see LEESMIJ).</div>
-        <input class="field" data-f="dbxKey" value="${esc(st.dropboxKey)}" placeholder="Dropbox app key" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px" aria-label="Dropbox app key" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button class="btn-dark" data-a="dbxConnect">${I.cloud} Connect Dropbox</button></div>`}
+    <section class="stack g10"><h2 class="h2">Sync</h2>
+      ${syncHTML()}
       <div class="row g8"><button class="btn-line grow" data-a="export">Export file</button><button class="btn-line grow" data-a="import">Import file</button></div></section>
     <div class="tiny muted" style="text-align:center">Unfurl · version ${VERSION}</div>
   </div>${wide ? '' : navHTML('settings')}`;
@@ -1063,6 +1058,178 @@ async function dbxDown() {
     importData(data);
   } catch (e) { toast('Restore failed: ' + String(e.message).slice(0, 80)); }
 }
+/* ===== Unfurl shared sync core: the same code lives in Unfurl and in TheWritersDesk =====
+   Both apps read and write one file in your Dropbox app folder. Every change gets a time stamp,
+   so two devices (or two apps) can each change things and nothing gets lost. */
+const UF_FILE = '/unfurl.json', UF_KEY = 'usi47rshjmnhaap';
+const UF_COLS = ['worlds', 'series', 'books', 'notes', 'links'];
+const ufRep = (k, v) => (typeof v === 'string' && v.length > 3000 && v.startsWith('data:')) ? 'D' + v.length + v.slice(-48) : v;
+function ufClean(o, skip) { const c = {}; for (const k in o) if (!skip.includes(k)) c[k] = o[k]; return JSON.stringify(c, ufRep); }
+function ufSig(st) {
+  const s = {};
+  for (const k of UF_COLS) for (const x of st[k] || []) s[x.id] = ufClean(x, ['u']);
+  for (const c of st.chars || []) {
+    s[c.id] = ufClean(c, ['u', 'pu', 'updated', 'blocks', 'hist']);
+    for (const b of c.blocks || []) s['b:' + b.id] = ufClean(b, ['u']);
+  }
+  const set = Object.assign({}, st.settings || {}); delete set.dropboxKey; delete set.lastBackup;
+  s.__set = JSON.stringify(set);
+  return s;
+}
+/* compare with the last known picture and stamp whatever changed; gone things get a tombstone */
+function ufStamp(st, old) {
+  const sig = ufSig(st); if (!old) return { sig, changed: false };
+  const t = Date.now(); st.gone = st.gone || {}; let ch = false;
+  for (const k of UF_COLS) for (const x of st[k] || []) if (old[x.id] !== sig[x.id]) { x.u = t; ch = true; }
+  for (const c of st.chars || []) {
+    if (old[c.id] !== sig[c.id]) { c.pu = t; ch = true; }
+    for (const b of c.blocks || []) if (old['b:' + b.id] !== sig['b:' + b.id]) { b.u = t; ch = true; }
+  }
+  for (const id in old) if (id !== '__set' && !(id in sig)) { st.gone[id.replace(/^b:/, '')] = t; ch = true; }
+  if (old.__set !== sig.__set) { st.setU = t; ch = true; }
+  if (ch) st.su = t;
+  return { sig, changed: ch };
+}
+const ufPick = (a, b) => !a ? b : !b ? a : ((b.u || 0) > (a.u || 0) ? b : a);
+const ufLast = c => Math.max(c.pu || 0, ...(c.blocks || []).map(b => b.u || 0));
+/* A is this device, B is the other copy. Newest stamp wins per item, per character block. */
+function ufMerge(A, B) {
+  A = A || {}; B = B || {};
+  const gone = Object.assign({}, B.gone || {}); for (const [k, v] of Object.entries(A.gone || {})) if (v > (gone[k] || 0)) gone[k] = v;
+  const alive = (x, t) => !(gone[x.id] && gone[x.id] >= (t || 0));
+  const out = { v: A.v || B.v || 1, gone, su: Math.max(A.su || 0, B.su || 0), setU: Math.max(A.setU || 0, B.setU || 0) };
+  const setSrc = (B.setU || 0) > (A.setU || 0) ? B : A;
+  out.settings = Object.assign({}, (setSrc.settings || A.settings || B.settings || {}));
+  if (A.settings) { out.settings.dropboxKey = A.settings.dropboxKey; out.settings.lastBackup = A.settings.lastBackup; }
+  for (const k of UF_COLS) {
+    const m = new Map(); for (const x of A[k] || []) m.set(x.id, x);
+    for (const x of B[k] || []) m.set(x.id, ufPick(m.get(x.id), x));
+    out[k] = [...m.values()].filter(x => alive(x, x.u));
+  }
+  const cm = new Map(); for (const c of A.chars || []) cm.set(c.id, c);
+  for (const b of B.chars || []) {
+    const a = cm.get(b.id); if (!a) { cm.set(b.id, b); continue; }
+    const base = (b.pu || 0) > (a.pu || 0) ? b : a, other = base === a ? b : a;
+    const c = Object.assign({}, base);
+    const bm = new Map(); for (const x of base.blocks || []) bm.set(x.id, x);
+    for (const x of other.blocks || []) bm.set(x.id, ufPick(bm.get(x.id), x));
+    c.blocks = [...bm.values()].filter(x => alive(x, x.u));
+    const hm = new Map(); for (const h of [...(other.hist || []), ...(base.hist || [])]) hm.set(h.id, h); c.hist = [...hm.values()];
+    c.updated = Math.max(a.updated || 0, b.updated || 0);
+    cm.set(b.id, c);
+  }
+  out.chars = [...cm.values()].filter(c => alive(c, ufLast(c)));
+  return JSON.parse(JSON.stringify(out));
+}
+/* what goes into Dropbox: never the settings that belong to one device */
+function ufStrip(st) { const s = JSON.parse(JSON.stringify(st)); if (s.settings) { delete s.settings.dropboxKey; delete s.settings.lastBackup; } return s; }
+function ufPayload(st, app) { return JSON.stringify({ app: 'Unfurl', v: 2, by: app, at: Date.now(), state: ufStrip(st) }); }
+const ufSame = (x, y) => JSON.stringify(ufStrip(x)) === JSON.stringify(ufStrip(y));
+
+/* ---------- sync: Unfurl and TheWritersDesk share one file in your Dropbox ---------- */
+const UFX = { sig: null, rev: null, busy: false, dirty: false, at: 0, status: '', authUrl: '', prepping: false, clicked: false, tok: '', exp: 0, needRender: false, t: null };
+try { const x = JSON.parse(localStorage.getItem('unfurl_sync') || '{}'); UFX.rev = x.rev || null; UFX.at = x.at || 0; } catch (e) {}
+function ufxSave() { try { localStorage.setItem('unfurl_sync', JSON.stringify({ rev: UFX.rev, at: UFX.at })); } catch (e) {} }
+const UF_WEB = /^https?:$/.test(location.protocol) && !!(window.crypto && crypto.subtle);
+const ufOn = () => { const t = dbxToken(); return UF_WEB && !!(t && t.refresh && t.key === UF_KEY); };
+const ufOld = () => { const t = dbxToken(); return !!(t && t.refresh && t.key !== UF_KEY); };
+function ufMark() { const r = ufStamp(S, UFX.sig); UFX.sig = r.sig; if (r.changed) { UFX.dirty = true; ufSoon(); } }
+function ufSoon() { if (!ufOn()) return; clearTimeout(UFX.t); UFX.t = setTimeout(() => ufSync(), 4000); }
+const typing = () => { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.id !== 'ufCode'); };
+function softRender() { if (typing() || UI.sheet) { UFX.needRender = true; return; } UFX.needRender = false; render(); }
+document.addEventListener('focusout', () => setTimeout(() => { if (UFX.needRender && !typing() && !UI.sheet) { UFX.needRender = false; render(); } }, 200));
+async function ufAccess() {
+  if (UFX.tok && Date.now() < UFX.exp - 60000) return UFX.tok;
+  const t = dbxToken(); if (!t) throw new Error('not connected');
+  const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: t.key }) });
+  if (r.status === 400 || r.status === 401) { const e = new Error('auth'); e.auth = true; throw e; }
+  const j = await r.json(); if (!j.access_token) throw new Error('net');
+  UFX.tok = j.access_token; UFX.exp = Date.now() + (j.expires_in || 3600) * 1000; return UFX.tok;
+}
+const ufArg = o => JSON.stringify(o).replace(/[\u007f-￿]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4));
+async function ufRev() {
+  const r = await fetch('https://api.dropboxapi.com/2/files/get_metadata', { method: 'POST', headers: { Authorization: 'Bearer ' + await ufAccess(), 'Content-Type': 'application/json' }, body: JSON.stringify({ path: UF_FILE }) });
+  if (r.status === 409) return null; if (r.status === 401) { UFX.tok = ''; throw new Error('net'); } if (!r.ok) throw new Error('net'); return (await r.json()).rev;
+}
+async function ufDown() {
+  const r = await fetch('https://content.dropboxapi.com/2/files/download', { method: 'POST', headers: { Authorization: 'Bearer ' + await ufAccess(), 'Dropbox-API-Arg': ufArg({ path: UF_FILE }) } });
+  if (r.status === 409) return null; if (!r.ok) throw new Error('net');
+  const meta = JSON.parse(r.headers.get('Dropbox-API-Result') || '{}'); return { rev: meta.rev, text: await r.text() };
+}
+async function ufUp(text, rev) {
+  const r = await fetch('https://content.dropboxapi.com/2/files/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + await ufAccess(), 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': ufArg({ path: UF_FILE, mode: rev ? { '.tag': 'update', update: rev } : 'add', autorename: false, mute: true }) }, body: new Blob([text]) });
+  if (r.status === 409) { const e = new Error('conflict'); e.conflict = true; throw e; }
+  if (!r.ok) throw new Error('net'); return await r.json();
+}
+async function ufSync() {
+  if (!ufOn() || UFX.busy) return; UFX.busy = true; UFX.status = 'Syncing…';
+  try {
+    clearTimeout(saveTimer); ufMark(); store.set('state', JSON.parse(JSON.stringify(S)));
+    for (let i = 0; i < 4; i++) {
+      const rv = await ufRev();
+      if (!rv) { UFX.rev = null; UFX.dirty = true; }
+      else if (rv !== UFX.rev) {
+        const f = await ufDown();
+        if (f) {
+          let remote = null; try { remote = JSON.parse(f.text); remote = remote && remote.state ? remote.state : remote; } catch (e) {}
+          if (remote && Array.isArray(remote.chars)) {
+            ufMark(); const before = JSON.stringify(ufStrip(S));
+            S = normalize(ufMerge(S, normalize(remote))); UFX.sig = ufSig(S);
+            if (JSON.stringify(ufStrip(S)) !== before) { store.set('state', JSON.parse(JSON.stringify(S))); softRender(); }
+            if (!ufSame(S, normalize(remote))) UFX.dirty = true;
+          } else UFX.dirty = true;
+          UFX.rev = f.rev;
+        }
+      }
+      if (!UFX.dirty) break;
+      try { const m = await ufUp(ufPayload(S, 'Unfurl'), UFX.rev); UFX.rev = m.rev; UFX.dirty = false; break; }
+      catch (e) { if (!e.conflict) throw e; }
+    }
+    UFX.at = now(); ufxSave(); UFX.status = 'Synced';
+  } catch (e) { UFX.status = e && e.auth ? 'Dropbox asks you to connect again' : 'Could not reach Dropbox. Everything is safe here and syncs later'; if (UFX.dirty) { clearTimeout(UFX.t); UFX.t = setTimeout(() => ufSync(), 30000); } }
+  UFX.busy = false; if (UI.view === 'settings') softRender();
+}
+async function ufPrep() {
+  if (!UF_WEB || UFX.authUrl || UFX.prepping || ufOn()) return; UFX.prepping = true;
+  try {
+    let v = localStorage.getItem('unfurl_verifier');
+    if (!v) { v = b64url(crypto.getRandomValues(new Uint8Array(48))); localStorage.setItem('unfurl_verifier', v); }
+    const ch = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+    UFX.authUrl = 'https://www.dropbox.com/oauth2/authorize?' + new URLSearchParams({ client_id: UF_KEY, response_type: 'code', code_challenge: ch, code_challenge_method: 'S256', token_access_type: 'offline' });
+  } finally { UFX.prepping = false; }
+  if (UI.view === 'settings') softRender();
+}
+async function ufFinish() {
+  const inp = $('#ufCode'); const code = (inp && inp.value || '').trim(); const v = localStorage.getItem('unfurl_verifier');
+  if (!code || !v) { toast('Paste the code from Dropbox first'); return; }
+  try {
+    const r = await fetch('https://api.dropboxapi.com/oauth2/token', { method: 'POST', body: new URLSearchParams({ code, grant_type: 'authorization_code', code_verifier: v, client_id: UF_KEY }) });
+    const j = await r.json(); if (!j.refresh_token) throw new Error('code');
+    localStorage.setItem('unfurl_dbx', JSON.stringify({ refresh: j.refresh_token, key: UF_KEY }));
+    UFX.tok = j.access_token; UFX.exp = Date.now() + (j.expires_in || 3600) * 1000;
+    localStorage.removeItem('unfurl_verifier'); UFX.authUrl = ''; UFX.clicked = false; UFX.rev = null; UFX.dirty = true;
+    toast('Dropbox is connected'); render(); await ufSync();
+  } catch (e) { localStorage.removeItem('unfurl_verifier'); UFX.authUrl = ''; UFX.clicked = false; ufPrep(); toast('That code did not work. Tap Connect Dropbox again for a new code'); render(); }
+}
+document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('#ufGo')) { UFX.clicked = true; setTimeout(render, 300); } });
+function syncHTML() {
+  const when = UFX.at ? new Date(UFX.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  if (!UF_WEB) return `<div class="card pad small muted" style="line-height:1.45">Syncing works in the version on your own website.</div>`;
+  if (ufOn()) return `<div class="card pad stack g10"><div style="font-size:14px;line-height:1.45">Unfurl syncs by itself through your Dropbox: with your other devices, and with the character cards in TheWritersDesk.</div>
+      <div class="small muted">${UFX.status === 'Synced' && when ? 'Synced at ' + when : esc(UFX.status || (when ? 'Synced at ' + when : ''))}</div>
+      <button class="btn-dark" data-a="ufNow">${I.cloud} Sync now</button>
+      <button class="btn-text muted" style="justify-content:flex-start;color:var(--muted)" data-a="dbxOff">Disconnect Dropbox</button></div>`;
+  ufPrep();
+  return `<div class="card pad stack g10"><div style="font-size:14px;line-height:1.45">${ufOld() ? 'Unfurl is linked to another Dropbox app. Connect once more, so Unfurl and TheWritersDesk share one Dropbox folder. Your characters stay as they are.' : 'Connect Dropbox once. After that, Unfurl syncs by itself with your other devices and with TheWritersDesk.'}</div>
+      ${UFX.authUrl ? `<a class="btn-dark" id="ufGo" href="${esc(UFX.authUrl)}" target="_blank" rel="noopener" style="text-decoration:none">${I.cloud} Connect Dropbox</a>` : `<button class="btn-dark" disabled style="opacity:.6">Getting ready…</button>`}
+      ${UFX.clicked ? `<div class="small muted" style="line-height:1.45">Dropbox shows you a code. Copy it, come back here and paste it.</div>
+      <input class="field" id="ufCode" placeholder="Code from Dropbox" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px" aria-label="Code from Dropbox" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="btn-line" data-a="ufCode">Done</button>` : ''}</div>`;
+}
+setInterval(() => { if (ufOn() && document.visibilityState === 'visible') ufSync(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!ufOn()) return; if (document.visibilityState === 'visible') ufSync(); else { clearTimeout(saveTimer); ufMark(); store.set('state', JSON.parse(JSON.stringify(S))); if (UFX.dirty) ufSync(); } });
+addEventListener('online', () => ufSync());
+
 function exportData() { return { app: 'Unfurl', version: VERSION, exported: new Date().toISOString(), state: S }; }
 function importData(data) {
   const st = data && data.state ? data.state : data;
@@ -1070,7 +1237,7 @@ function importData(data) {
   const n = st.chars.length;
   if (!confirm(`Replace everything here with this backup (${plural(n, 'character', 'characters')})?`)) return;
   const keepKey = S.settings.dropboxKey;
-  S = normalize(st); if (!S.settings.dropboxKey) S.settings.dropboxKey = keepKey;
+  const oldIds = ufSig(S); S = normalize(st); if (!S.settings.dropboxKey) S.settings.dropboxKey = keepKey; UFX.sig = oldIds; for (const k in UFX.sig) UFX.sig[k] += '~';
   save(true); render(); toast('Backup loaded');
 }
 
@@ -1221,7 +1388,9 @@ const A = {
   dbxConnect: () => dbxConnect(),
   dbxUp: () => dbxUp(),
   dbxDown: () => dbxDown(),
-  dbxOff: () => { if (!confirm('Disconnect Dropbox? Your backup in Dropbox stays.')) return; localStorage.removeItem('unfurl_dbx'); render(); },
+  dbxOff: () => { if (!confirm('Disconnect Dropbox? Everything stays on this device, and your file in Dropbox stays too.')) return; localStorage.removeItem('unfurl_dbx'); UFX.rev = null; UFX.tok = ''; ufxSave(); render(); },
+  ufNow: () => { UFX.dirty = true; ufSync(); render(); },
+  ufCode: () => ufFinish(),
   export: () => { const blob = new Blob([JSON.stringify(exportData(), null, 1)], { type: 'application/json' }); const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'unfurl-backup-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove(); },
   import: () => { const inp = $('#importpick'); inp.value = ''; inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { importData(JSON.parse(await f.text())); } catch (e) { toast('That file could not be read'); } }; inp.click(); }
@@ -1299,7 +1468,12 @@ addEventListener('resize', () => { if (isWide() !== wasWide) { wasWide = isWide(
   const saved = await store.get('state');
   S = normalize(saved || defaultState());
   await dbxFinish();
+  UFX.sig = ufSig(S);
+  const hm = location.hash.match(/^#c=([\w-]+)/);
+  if (hm && charById(hm[1])) { UI.charId = hm[1]; UI.connFocus = hm[1]; UI.view = 'profile'; history.replaceState(null, '', location.pathname); }
   render();
+  if (ufOn()) ufSync(); else ufPrep();
+  addEventListener('hashchange', () => { const m = location.hash.match(/^#c=([\w-]+)/); if (m && charById(m[1])) { history.replaceState(null, '', location.pathname); A.open({ dataset: { id: m[1] } }); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
