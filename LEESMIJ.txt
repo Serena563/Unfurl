@@ -1,4 +1,4 @@
-UNFURL — versie 2026-12-15d
+UNFURL — versie 2026-12-15e
 ===========================
 
 Wat zit erin
@@ -52,3 +52,14 @@ als Eyes of Hair, dan verschijnt het Aa-knopje meteen.
 NIEUW IN 2026-12-15d: de namen van de regels (Eyes, Hair...) staan vast, zodat je ze niet per
 ongeluk overschrijft. Hernoemen kan via het potloodje bij Looks. Het invulvak is nu duidelijk
 zichtbaar. Was een beschrijving toch in de naam terechtgekomen, dan zet de app dat vanzelf goed.
+
+NIEUW IN 2026-12-15e: STORY
+- Nieuwe tab Story (onderin, of links op de laptop). Kies bovenaan een boek, serie of wereld.
+- Ramble: één vrije schrijfpagina per boek, serie of wereld. Gewoon typen, het bewaart vanzelf.
+- Places, World & rules en Notes: kaartjes met een titel en blokken met je eigen kopjes.
+- Timeline: momenten op volgorde, met een "When" dat je zelf invult.
+- Bij elk kaartje kies je bij "Belongs to" of het bij het boek, de serie of de wereld hoort.
+  Wat bij de serie of wereld hoort, zie je in elk boek ervan terug.
+
+BELANGRIJK: zet ook TheWritersDesk-2026-12-15a op GitHub, het liefst eerst. De oude
+TheWritersDesk kent de Story-onderdelen niet en zou ze bij het synchroniseren weggooien.

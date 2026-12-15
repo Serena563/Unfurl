@@ -151,7 +151,7 @@ svg{flex-shrink:0}
 <input type="file" id="importpick" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const VERSION = '2026-12-15d';
+const VERSION = '2026-12-15e';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -294,7 +294,7 @@ function normalize(s) {
   const d = defaultState();
   s = s && typeof s === 'object' ? s : d;
   s.settings = Object.assign({}, d.settings, s.settings || {});
-  for (const k of ['worlds', 'series', 'books', 'chars', 'notes', 'links']) if (!Array.isArray(s[k])) s[k] = [];
+  for (const k of ['worlds', 'series', 'books', 'chars', 'notes', 'links', 'entries', 'events', 'rambles']) if (!Array.isArray(s[k])) s[k] = [];
   for (const c of s.chars) {
     c.books = c.books || []; c.images = c.images || []; c.blocks = c.blocks || []; c.hist = c.hist || [];
     c.pron = c.pron || 'they'; if (c.hue == null) c.hue = 0;
@@ -325,7 +325,7 @@ let saveTimer = null;
 function save(soon) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { try { ufMark(); } catch (e) {} store.set('state', JSON.parse(JSON.stringify(S))); }, soon ? 0 : 400);
-  try { const { view, charId, scope, chip, connFocus } = UI; localStorage.setItem('unfurl_ui', JSON.stringify({ view, charId, scope, chip, connFocus })); } catch (e) {}
+  try { const { view, charId, scope, chip, connFocus, rambleKey, entryId } = UI; localStorage.setItem('unfurl_ui', JSON.stringify({ view, charId, scope, chip, connFocus, rambleKey, entryId })); } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
 
@@ -564,12 +564,136 @@ function viewHTML(v, wide) {
   if (v === 'charsettings' && c) return charSettingsHTML(c);
   if (v === 'connections') return connectionsHTML(wide);
   if (v === 'notes') return notesHTML(wide);
+  if (v === 'story') return storyHTML(wide);
+  if (v === 'ramble' && UI.rambleKey) return rambleHTML();
+  if (v === 'entry') return entryHTML();
+  if (v === 'timeline') return timelineHTML();
   if (v === 'settings') return settingsHTML(wide);
   return listHTML(false);
 }
+/* ---------- story: things about the book ---------- */
+const KINDS = {
+  place: { title: 'Places', one: 'place', blocks: ['What it looks like', 'Sounds & smells', 'What happens here'] },
+  world: { title: 'World & rules', one: 'world note', blocks: ['How it works', 'Rules & limits', 'History'] },
+  note: { title: 'Notes', one: 'note', blocks: ['Notes'] }
+};
+function storyKey() {
+  const sc = UI.scope, ch = UI.chip;
+  if (sc.startsWith('book:')) return sc;
+  if (sc.startsWith('series:')) return ch !== 'all' ? 'book:' + ch : sc;
+  if (sc.startsWith('world:')) return ch === 'all' ? sc : ch.startsWith('series:') ? ch : 'book:' + ch;
+  return null;
+}
+function keyLevels(key) {
+  if (!key) return [];
+  const out = [key];
+  if (key.startsWith('book:')) { const b = bookById(key.slice(5)); if (!b) return []; if (b.series) out.push('series:' + b.series); const w = worldOfBook(b); if (w) out.push('world:' + w); }
+  else if (key.startsWith('series:')) { const sr = seriesById(key.slice(7)); if (!sr) return []; if (worldById(sr.world)) out.push('world:' + sr.world); }
+  else if (!worldById(key.slice(6))) return [];
+  return out;
+}
+function keyName(key) {
+  if (!key) return '';
+  if (key.startsWith('book:')) return bookFull(bookById(key.slice(5)));
+  if (key.startsWith('series:')) return (seriesById(key.slice(7)) || {}).name || '';
+  return (worldById(key.slice(6)) || {}).name || '';
+}
+const keyKind = key => key.startsWith('book:') ? 'Book' : key.startsWith('series:') ? 'Series' : 'World';
+function keyLabel(key) { if (key.startsWith('book:')) { const b = bookById(key.slice(5)); if (b && b.series) return bookFull(b); } return keyKind(key) + ' · ' + keyName(key); }
+function levelTag(key, here) { return key === here ? '' : `<span class="tag often">${esc(keyLabel(key))}</span>`; }
+function rambleFor(key) { return S.rambles.find(r => r.scope === key); }
+function storyChipsHTML() {
+  const sc = UI.scope;
+  if (sc.startsWith('series:')) { const bs = seriesBooks(sc.slice(7));
+    return `<div class="chips"><button class="chip ${UI.chip === 'all' ? 'on' : ''}" data-a="chip" data-chip="all">Series</button>${bs.map(b => `<button class="chip ${UI.chip === b.id ? 'on' : ''}" data-a="chip" data-chip="${b.id}">Book ${b.part}</button>`).join('')}</div>`; }
+  if (sc.startsWith('world:')) { const g = shelf().find(g => g.world && g.world.id === sc.slice(6)); if (!g) return '';
+    return `<div class="chips"><button class="chip ${UI.chip === 'all' ? 'on' : ''}" data-a="chip" data-chip="all">World</button>${g.series.map(x => `<button class="chip ${UI.chip === 'series:' + x.id ? 'on' : ''}" data-a="chip" data-chip="series:${x.id}">${esc(x.name)}</button>`).join('')}${g.solos.map(b => `<button class="chip ${UI.chip === b.id ? 'on' : ''}" data-a="chip" data-chip="${b.id}">${esc(b.title)}</button>`).join('')}</div>`; }
+  return '';
+}
+function storyPickHTML() {
+  const rows = shelf().map(g => {
+    let r = g.world ? `<button class="radio" data-a="scope" data-s="world:${g.world.id}"><span style="color:var(--accent)">${I.globe}</span><span style="font-size:15px;font-weight:600">${esc(g.world.name)}</span></button>` : '';
+    r += g.series.map(x => `<button class="radio" data-a="scope" data-s="series:${x.id}"><span style="color:var(--accent)">${I.book}</span><span style="font-size:15px;font-weight:600">${esc(x.name)}</span></button>`).join('');
+    r += g.solos.map(b => `<button class="radio" data-a="scope" data-s="book:${b.id}"><span class="d" style="width:12px;height:12px;border-radius:6px;background:${bookColor(b)}"></span><span style="font-size:15px;font-weight:600">${esc(b.title)}</span></button>`).join('');
+    return r; }).join('');
+  return `<div class="empty-hint">Pick a book, series or world to write about it.</div><div class="stack g8">${rows || `<button class="btn-dash" data-a="newBook">${I.plus} New book</button>`}</div>`;
+}
+function storyHTML(wide) {
+  const key = storyKey(); const lv = keyLevels(key);
+  const t = scopeTitle();
+  const header = `<div class="row between"><h1 class="h1">Story</h1></div>
+    <button class="card row between" style="min-height:56px;padding:10px 16px;text-align:left;width:100%;border-radius:16px" data-a="scopeSheet"><span class="stack g4"><span class="tiny muted" style="font-weight:500">${esc(t.kicker)}</span><span style="font-size:16px;font-weight:600">${esc(t.title)}</span></span>${I.down}</button>
+    ${storyChipsHTML()}`;
+  if (!lv.length) return `<div class="screen narrow">${header}${storyPickHTML()}</div>${wide ? '' : navHTML('story')}`;
+  const here = key;
+  const r = rambleFor(here);
+  const prev = r && r.text.trim() ? esc(r.text.trim().slice(0, 260)) + (r.text.trim().length > 260 ? '…' : '') : '<span class="muted">Nothing yet. Tap to just start writing about it.</span>';
+  const otherR = lv.slice(1).filter(k => rambleFor(k) && rambleFor(k).text.trim());
+  const sec = kind => {
+    const items = S.entries.filter(e => e.kind === kind && lv.includes(e.scope)).sort((a, b) => lv.indexOf(a.scope) - lv.indexOf(b.scope) || a.created - b.created);
+    return `<section class="stack g10"><div class="row between"><h2 class="h2">${KINDS[kind].title}</h2><button class="btn-text" data-a="entryNew" data-k="${kind}">${I.plus} Add</button></div>
+      ${items.length ? `<div class="stack g8">${items.map(e => { const first = (e.blocks.find(b => (b.text || '').trim()) || {}).text || '';
+        return `<button class="charcard" style="display:block" data-a="entryOpen" data-id="${e.id}"><span class="stack g4"><span style="font-size:16px;font-weight:600">${esc(e.title || 'Untitled')}</span>${first ? `<span class="small muted ellip">${esc(first.split('\n')[0])}</span>` : ''}<span>${levelTag(e.scope, here)}</span></span></button>`; }).join('')}</div>`
+        : `<div class="tiny muted">None yet.</div>`}</section>`; };
+  const evs = S.events.filter(ev => lv.includes(ev.scope)).sort((a, b) => a.order - b.order);
+  return `<div class="screen narrow" style="gap:24px">${header}
+    <section class="stack g10"><h2 class="h2">Ramble</h2>
+      <button class="card" style="padding:16px;text-align:left;width:100%;font-size:15px;line-height:1.55;white-space:pre-wrap" data-a="ramble" data-k="${here}">${prev}</button>
+      ${otherR.length ? `<div class="row g8 wrap">${otherR.map(k => `<button class="chip" data-a="ramble" data-k="${k}">${keyKind(k)} ramble · ${esc(keyName(k))}</button>`).join('')}</div>` : ''}</section>
+    ${sec('place')}${sec('world')}
+    <section class="stack g10"><div class="row between"><h2 class="h2">Timeline</h2><button class="btn-text" data-a="go" data-v="timeline">Open →</button></div>
+      ${evs.length ? `<div class="card list-rows">${evs.slice(0, 5).map(ev => `<button class="srow" style="width:100%;border-left:none;border-right:none;border-bottom:none;background:transparent;text-align:left;padding:8px 0;align-items:flex-start" data-a="go" data-v="timeline"><span class="tiny" style="font-weight:600;color:var(--accent);width:96px;flex-shrink:0">${esc(ev.when || '—')}</span><span class="small ellip grow">${esc(ev.text || '')}</span></button>`).join('')}</div>${evs.length > 5 ? `<div class="tiny muted">+ ${evs.length - 5} more</div>` : ''}`
+        : `<button class="btn-dash" style="min-height:48px" data-a="go" data-v="timeline">${I.plus} Start a timeline</button>`}</section>
+    ${sec('note')}
+  </div>${wide ? '' : navHTML('story')}`;
+}
+function levelPickHTML(cur, act, id) {
+  const key = storyKey(); const lv = keyLevels(key).length ? keyLevels(key) : [cur];
+  const opts = [...new Set([...lv, cur])];
+  return `<div class="stack g6"><div class="label">Belongs to</div><div class="row g8 wrap">${opts.map(k => `<button class="chip ${k === cur ? 'on' : ''}" data-a="${act}" data-id="${id}" data-k="${k}">${esc(keyLabel(k))}</button>`).join('')}</div></div>`;
+}
+function rambleHTML() {
+  const key = UI.rambleKey; const r = rambleFor(key);
+  return `<div class="screen nonav narrow"><div class="row g12"><button class="btn-round" data-a="go" data-v="story" aria-label="Back">${I.back}</button>
+    <div class="stack g4"><h1 style="font-size:26px">Ramble</h1><div class="small muted">${esc(keyLabel(key))}</div></div></div>
+    <textarea class="field card" data-f="rtext" data-k="${key}" style="min-height:60vh;padding:18px;font-size:16px;line-height:1.65;border-radius:18px" placeholder="Just write. Thoughts, doubts, what if's, what you love about it. Nothing has to be tidy here.">${esc(r ? r.text : '')}</textarea>
+    <div class="tiny muted">${r && r.updated ? 'Saved · last written ' + ago(r.updated) : 'Saves as you type.'}</div></div>`;
+}
+function entryHTML() {
+  const e = S.entries.find(x => x.id === UI.entryId);
+  if (!e) return storyHTML(false);
+  return `<div class="screen nonav narrow"><div class="row between"><button class="btn-round" data-a="go" data-v="story" aria-label="Back">${I.back}</button><span class="tag often" style="margin:0">${esc(KINDS[e.kind].title)}</span></div>
+    <input class="field" data-f="etitle" data-id="${e.id}" value="${esc(e.title)}" placeholder="Name this ${esc(KINDS[e.kind].one)}" aria-label="Title" ${e.title ? '' : 'autofocus'} style="font-family:var(--serif);font-size:30px;font-weight:500;line-height:1.2">
+    ${levelPickHTML(e.scope, 'entryLevel', e.id)}
+    <div class="stack g10 blocks">${e.blocks.map(b => `<div class="card block"><div class="row g4">
+        ${UI.rename === b.id ? `<input class="field" data-f="ebname" data-id="${e.id}" data-b="${b.id}" value="${esc(b.name)}" style="font-size:13px;font-weight:600;color:var(--accent)" aria-label="Block name" autofocus>` : `<div class="block-title grow">${esc(b.name)}</div>`}
+        <button class="btn-icon muted" data-a="${UI.rename === b.id ? 'renameDone' : 'rename'}" data-b="${b.id}" aria-label="Rename block">${UI.rename === b.id ? '<span style="font-size:13px;font-weight:600;color:var(--accent)">Done</span>' : I.pen}</button>
+        <button class="btn-icon muted" data-a="eblockDel" data-id="${e.id}" data-b="${b.id}" aria-label="Remove block">${I.x}</button></div>
+      <textarea class="field" rows="1" data-f="eblock" data-id="${e.id}" data-b="${b.id}" placeholder="Tap to write…" aria-label="${esc(b.name)}">${esc(b.text)}</textarea></div>`).join('')}</div>
+    <button class="btn-dash" data-a="eblockAdd" data-id="${e.id}">${I.plus} Add a block</button>
+    <button class="btn-line danger" data-a="entryDel" data-id="${e.id}">Delete this ${esc(KINDS[e.kind].one)}</button></div>`;
+}
+function timelineHTML() {
+  const key = storyKey(); const lv = keyLevels(key);
+  if (!lv.length) return storyHTML(false);
+  const evs = S.events.filter(ev => lv.includes(ev.scope)).sort((a, b) => a.order - b.order);
+  return `<div class="screen nonav narrow"><div class="row g12"><button class="btn-round" data-a="go" data-v="story" aria-label="Back">${I.back}</button>
+    <div class="stack g4"><h1 style="font-size:26px">Timeline</h1><div class="small muted">${keyKind(key)} · ${esc(keyName(key))}${lv.length > 1 ? ' and what it shares' : ''}</div></div></div>
+    <div class="small muted" style="line-height:1.45">In order, from earliest to latest. "When" can be anything: a date, "Year 312", "before the war", "chapter 4".</div>
+    <div class="stack">${evs.map((ev, i) => `<div class="tl"><div class="rail"><div class="dot"></div>${i < evs.length - 1 ? '<div class="bar"></div>' : ''}</div>
+      <div class="card stack g6 grow" style="padding:12px 14px;margin-bottom:12px">
+        <div class="row g6"><input class="field" data-f="evwhen" data-id="${ev.id}" value="${esc(ev.when)}" placeholder="When" aria-label="When" style="font-size:13px;font-weight:600;color:var(--accent)">
+          <button class="btn-icon muted" style="${i === 0 ? 'opacity:.3' : ''}" data-a="evMove" data-id="${ev.id}" data-d="-1" aria-label="Earlier">${I.up}</button>
+          <button class="btn-icon muted" style="${i === evs.length - 1 ? 'opacity:.3' : ''}" data-a="evMove" data-id="${ev.id}" data-d="1" aria-label="Later">${I.dn}</button>
+          <button class="btn-icon muted" data-a="evDel" data-id="${ev.id}" aria-label="Delete">${I.x}</button></div>
+        <textarea class="field" rows="1" data-f="evtext" data-id="${ev.id}" placeholder="What happens" aria-label="What happens">${esc(ev.text)}</textarea>
+        <div>${levelTag(ev.scope, key)}${lv.length > 1 ? `<button class="btn-text tiny" style="min-height:28px;font-size:12px" data-a="evLevelSheet" data-id="${ev.id}">Move…</button>` : ''}</div></div></div>`).join('')}</div>
+    ${evs.length ? '' : '<div class="empty-hint">Nothing on the timeline yet.</div>'}
+    <button class="btn-dash" data-a="evAdd">${I.plus} Add a moment</button></div>`;
+}
 function navHTML(active) {
   const b = (v, icon, label) => `<button class="${active === v ? 'on' : ''}" data-a="go" data-v="${v}">${icon}${label}</button>`;
-  return `<nav class="bottomnav">${b('list', I.people, 'Characters')}${b('notes', I.note, 'Loose notes')}${b('settings', I.gear, 'Settings')}</nav>`;
+  return `<nav class="bottomnav">${b('list', I.people, 'Characters')}${b('story', I.book.replace(/18/g, '24'), 'Story')}${b('notes', I.note, 'Loose notes')}${b('settings', I.gear, 'Settings')}</nav>`;
 }
 function emptyMainHTML() {
   return `<div class="screen narrow" style="padding-top:80px"><h1 class="h1">Start with just a name.</h1>
@@ -594,6 +718,7 @@ function sideHTML() {
   }
   h += `<button class="sidelink muted" data-a="newBook">+ New book</button><button class="sidelink muted" data-a="newWorld">+ New world</button></div><div style="flex:1"></div><div class="stack g4">
     ${link(UI.view === 'connections', 'data-a="go" data-v="connections"', '', 'Connections')}
+    ${link(['story', 'ramble', 'entry', 'timeline'].includes(UI.view), 'data-a="go" data-v="story"', '', 'Story')}
     ${link(UI.view === 'notes', 'data-a="go" data-v="notes"', '', 'Loose notes')}
     ${link(UI.view === 'settings', 'data-a="go" data-v="settings"', '', 'Settings')}</div>`;
   return h;
@@ -1058,6 +1183,10 @@ function renderSheet() {
     h = sheetFrame('New help question', `<label class="stack g6"><span class="label">For the block</span><input class="field card" style="padding:12px 14px" data-f="sd" data-k="block" value="${esc(d.block)}" placeholder="e.g. Scars" autofocus></label>
       <label class="stack g6"><span class="label">Question</span><textarea class="field card" style="padding:12px 14px;min-height:80px" data-f="sd" data-k="text" placeholder="e.g. Which scar do they never talk about?">${esc(d.text)}</textarea></label>
       <button class="btn-dark" data-a="aqCreate">Add question</button>`);
+  } else if (UI.sheet === 'evLevel') {
+    const ev = S.events.find(x => x.id === d.id);
+    h = sheetFrame('Move moment', `<div class="card pad small">${esc(ev.when || '')} ${esc(ev.text || '')}</div>${levelPickHTML(ev.scope, 'evLevel', ev.id)}
+      <div class="tiny muted">A moment on the series or world timeline shows up in every book of it.</div>`, 'Close');
   } else if (UI.sheet === 'thes') {
     h = thesSheetHTML(d);
   } else if (UI.sheet === 'img') {
@@ -1150,7 +1279,7 @@ async function dbxDown() {
    Both apps read and write one file in your Dropbox app folder. Every change gets a time stamp,
    so two devices (or two apps) can each change things and nothing gets lost. */
 const UF_FILE = '/unfurl.json', UF_KEY = 'usi47rshjmnhaap';
-const UF_COLS = ['worlds', 'series', 'books', 'notes', 'links'];
+const UF_COLS = ['worlds', 'series', 'books', 'notes', 'links', 'entries', 'events', 'rambles'];
 const ufRep = (k, v) => (typeof v === 'string' && v.length > 3000 && v.startsWith('data:')) ? 'D' + v.length + v.slice(-48) : v;
 function ufClean(o, skip) { const c = {}; for (const k in o) if (!skip.includes(k)) c[k] = o[k]; return JSON.stringify(c, ufRep); }
 function ufSig(st) {
@@ -1192,6 +1321,12 @@ function ufMerge(A, B) {
   for (const k of UF_COLS) {
     const m = new Map(); for (const x of A[k] || []) m.set(x.id, x);
     for (const x of B[k] || []) m.set(x.id, ufPick(m.get(x.id), x));
+    out[k] = [...m.values()].filter(x => alive(x, x.u));
+  }
+  for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) {
+    if (k === 'chars' || k in out || !(Array.isArray(A[k]) || Array.isArray(B[k]))) continue;
+    const m = new Map(); for (const x of A[k] || []) if (x && x.id) m.set(x.id, x);
+    for (const x of B[k] || []) if (x && x.id) m.set(x.id, ufPick(m.get(x.id), x));
     out[k] = [...m.values()].filter(x => alive(x, x.u));
   }
   const cm = new Map(); for (const c of A.chars || []) cm.set(c.id, c);
@@ -1332,6 +1467,25 @@ function importData(data) {
 /* ---------- actions ---------- */
 function go(v, extra) { Object.assign(UI, extra || {}); UI.view = v; UI.rename = null; save(); render(); if (!isWide()) window.scrollTo(0, 0); }
 const A = {
+  ramble: e => { UI.rambleKey = e.dataset.k; go('ramble'); },
+  entryNew: e => { const key = storyKey(); const kind = e.dataset.k;
+    const en = { id: uid(), kind, scope: key, title: '', blocks: KINDS[kind].blocks.map(n => ({ id: uid(), name: n, text: '' })), created: now(), updated: now() };
+    S.entries.push(en); UI.entryId = en.id; go('entry'); setTimeout(() => $('[data-f=etitle]')?.focus(), 50); },
+  entryOpen: e => { UI.entryId = e.dataset.id; go('entry'); },
+  entryLevel: e => { const en = S.entries.find(x => x.id === e.dataset.id); en.scope = e.dataset.k; en.updated = now(); save(); render(); },
+  entryDel: e => { const en = S.entries.find(x => x.id === e.dataset.id); if (!confirm(`Delete “${en.title || 'this'}”?`)) return; S.entries = S.entries.filter(x => x !== en); go('story'); },
+  eblockAdd: e => { const en = S.entries.find(x => x.id === e.dataset.id); const b = { id: uid(), name: 'New block', text: '' }; en.blocks.push(b); UI.rename = b.id; save(); render();
+    const el = document.querySelector(`[data-f=ebname][data-b="${b.id}"]`); if (el) { el.focus(); el.select(); } },
+  eblockDel: e => { const en = S.entries.find(x => x.id === e.dataset.id); const b = en.blocks.find(x => x.id === e.dataset.b);
+    if ((b.text || '').trim() && !confirm(`Remove “${b.name}”? What's written in it will be gone.`)) return; en.blocks = en.blocks.filter(x => x !== b); save(); render(); },
+  evAdd: () => { const key = storyKey(); const max = Math.max(0, ...S.events.map(x => x.order || 0)); const ev = { id: uid(), scope: key, when: '', text: '', order: max + 1, created: now() };
+    S.events.push(ev); save(); render(); const el = document.querySelector(`[data-f=evwhen][data-id="${ev.id}"]`); if (el) el.focus(); },
+  evMove: e => { const lv = keyLevels(storyKey()); const evs = S.events.filter(ev => lv.includes(ev.scope)).sort((a, b) => a.order - b.order);
+    const i = evs.findIndex(x => x.id === e.dataset.id), j = i + +e.dataset.d; if (j < 0 || j >= evs.length) return;
+    [evs[i].order, evs[j].order] = [evs[j].order, evs[i].order]; save(); render(); },
+  evDel: e => { const ev = S.events.find(x => x.id === e.dataset.id); if ((ev.text || ev.when) && !confirm('Delete this moment?')) return; S.events = S.events.filter(x => x !== ev); save(); render(); },
+  evLevelSheet: e => openSheet('evLevel', { id: e.dataset.id }),
+  evLevel: e => { const ev = S.events.find(x => x.id === e.dataset.id); ev.scope = e.dataset.k; closeSheet(); save(); render(); },
   thes: e => { const c = charById(e.dataset.c), b = c.blocks.find(x => x.id === e.dataset.b), l = b.lines.find(x => x.id === e.dataset.l);
     const cats = thesCats(l.label); openSheet('thes', { cid: c.id, bid: b.id, lid: l.id, cats, cat: cats[0], q: '', group: '', fantasy: true, w: '', desc: '' }); },
   thesBrowse: e => openSheet('thes', { cats: THES_ORDER, cat: e.dataset.k, q: '', group: '', fantasy: true, w: '', desc: '' }),
@@ -1353,7 +1507,9 @@ const A = {
   open: e => { UI.charId = e.dataset.id; UI.connFocus = e.dataset.id; go('profile'); },
   search: () => { UI.searching = !UI.searching; if (!UI.searching) UI.q = ''; render(); if (UI.searching) $('#searchbox')?.focus(); },
   scopeSheet: () => openSheet('scope'),
-  scope: e => { UI.scope = e.dataset.s; UI.chip = e.dataset.chip || 'all'; UI.sheet = null; if (isWide() && !['notes', 'settings', 'connections'].includes(UI.view)) { UI.view = 'list'; UI.charId = (charsInScope()[0] || {}).id || null; } else if (!isWide()) UI.view = 'list'; save(); render(); },
+  scope: e => { UI.scope = e.dataset.s; UI.chip = e.dataset.chip || 'all'; UI.sheet = null;
+    if (['story', 'ramble', 'entry', 'timeline'].includes(UI.view)) { UI.view = 'story'; save(); render(); return; }
+    if (isWide() && !['notes', 'settings', 'connections'].includes(UI.view)) { UI.view = 'list'; UI.charId = (charsInScope()[0] || {}).id || null; } else if (!isWide()) UI.view = 'list'; save(); render(); },
   chip: e => { UI.chip = e.dataset.chip; save(); render(); },
   sugYes: () => { const s = suggestion(); if (s) { s.yes(); S.settings.declined.push(s.key); } save(); render(); },
   sugNo: () => { const s = suggestion(); if (s) S.settings.declined.push(s.key); save(); render(); },
@@ -1427,7 +1583,7 @@ const A = {
   sheetBg: (e, ev) => { if (ev.target === e) closeSheet(); },
   helpChar: () => { const c = charById(UI.charId); c.help = !c.help; save(); render(); },
   ask: e => { UI.ask[e.dataset.b] = !UI.ask[e.dataset.b]; const c = charById(UI.charId); const b = c && c.blocks.find(x => x.id === e.dataset.b); if (b && b.type === 'list') UI.open[b.id] = true; render(); },
-  rename: e => { UI.rename = e.dataset.b; render(); const el = document.querySelector(`[data-f=bname][data-b="${e.dataset.b}"]`); if (el) { el.focus(); el.select(); } },
+  rename: e => { UI.rename = e.dataset.b; render(); const el = document.querySelector(`[data-f=bname][data-b="${e.dataset.b}"],[data-f=ebname][data-b="${e.dataset.b}"]`); if (el) { el.focus(); el.select(); } },
   renameDone: () => { UI.rename = null; save(); render(); },
   fold: e => { UI.open[e.dataset.b] = !UI.open[e.dataset.b]; render(); },
   pin: e => { const l = findLine(e); l.pin = !l.pin; save(); render(); },
@@ -1536,7 +1692,7 @@ document.addEventListener('focusout', ev => {
     const c = charById(t.dataset.c); if (c) { const b = c.blocks.find(x => x.id === t.dataset.b); if (b) logChange(c, b, f === 'lval' ? b.lines.find(x => x.id === t.dataset.l) : null, editStart.value, t.value); save(); }
     editStart = null;
   }
-  if (f === 'bname') { save(); setTimeout(() => { if (UI.rename && !document.activeElement?.matches('[data-f=bname],[data-f=llabel]')) UI.rename = null; }, 150); }
+  if (f === 'bname' || f === 'ebname') { save(); setTimeout(() => { if (UI.rename && !document.activeElement?.matches('[data-f=bname],[data-f=llabel],[data-f=ebname]')) UI.rename = null; }, 150); }
   if (f === 'cname' || f === 'btext' || f === 'lval') setTimeout(refreshList, 250);
   if (f === 'llabel') { if (t.value.trim()) UI.newLine = null; save(); setTimeout(() => { const a = document.activeElement; if (!a || !a.dataset || !['lval', 'llabel'].includes(a.dataset.f)) render(); else { const id = a.dataset.l, k = a.dataset.f, pos = a.selectionStart; render(); const el = document.querySelector(`[data-f=${k}][data-l="${id}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } } }, 120); }
 });
@@ -1553,6 +1709,12 @@ document.addEventListener('input', ev => {
     case 'bname': b.name = t.value; b.tpl = null; break;
     case 'search': UI.q = t.value; { const pos = t.selectionStart; render(); const s = $('#searchbox'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } } return;
     case 'sd': UI.sd[t.dataset.k] = t.value; return;
+    case 'rtext': { let r = rambleFor(t.dataset.k); if (!r) { r = { id: 'r_' + t.dataset.k.replace(/[^a-z0-9]/gi, '_'), scope: t.dataset.k, text: '', updated: 0 }; S.rambles.push(r); } r.text = t.value; r.updated = now(); break; }
+    case 'etitle': { const en = S.entries.find(x => x.id === t.dataset.id); en.title = t.value; en.updated = now(); break; }
+    case 'eblock': { const en = S.entries.find(x => x.id === t.dataset.id); en.blocks.find(x => x.id === t.dataset.b).text = t.value; en.updated = now(); break; }
+    case 'ebname': { const en = S.entries.find(x => x.id === t.dataset.id); en.blocks.find(x => x.id === t.dataset.b).name = t.value; en.updated = now(); break; }
+    case 'evwhen': S.events.find(x => x.id === t.dataset.id).when = t.value; break;
+    case 'evtext': S.events.find(x => x.id === t.dataset.id).text = t.value; break;
     case 'thesq': { UI.sd.q = t.value; const pos = t.selectionStart; renderSheet(); const el = $('#thesq'); if (el) { el.focus(); el.setSelectionRange(pos, pos); } } return;
     case 'sdColor': UI.sd.own = t.value; renderSheet(); return;
     case 'noteFor': UI.noteFor = t.value; return;
@@ -1566,7 +1728,7 @@ document.addEventListener('input', ev => {
 document.addEventListener('change', ev => { const t = ev.target; if (t.dataset && t.dataset.f === 'noteFor') UI.noteFor = t.value; });
 document.addEventListener('keydown', ev => {
   if (ev.key === 'Enter' && ev.target.id === 'jot') { ev.preventDefault(); const btn = ev.target.parentElement.querySelector('[data-a=jot]'); A.jot(btn); }
-  if (ev.key === 'Enter' && ev.target.dataset && ev.target.dataset.f === 'bname') { ev.preventDefault(); UI.rename = null; save(); render(); }
+  if (ev.key === 'Enter' && ev.target.dataset && (ev.target.dataset.f === 'bname' || ev.target.dataset.f === 'ebname')) { ev.preventDefault(); UI.rename = null; save(); render(); }
   if (ev.key === 'Enter' && ev.target.dataset && (ev.target.dataset.f === 'lval' || ev.target.dataset.f === 'llabel')) { ev.preventDefault(); ev.target.blur(); }
   if (ev.key === 'Escape' && UI.sheet) closeSheet();
 });
