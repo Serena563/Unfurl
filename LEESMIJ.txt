@@ -1,4 +1,4 @@
-UNFURL — versie 2026-11-30a
+UNFURL — versie 2026-12-15a
 ===========================
 
 Wat zit erin
@@ -28,3 +28,16 @@ TheWritersDesk. In Dropbox staat alles in het bestand unfurl.json in de map van 
 
 In TheWritersDesk kies je onder Names bij "In Unfurl as" welk boek in Unfurl bij je verhaal
 hoort. Heet het boek in Unfurl precies hetzelfde als je verhaal, dan gaat dat vanzelf.
+
+NIEUW IN 2026-12-15a: THESAURUS
+- In Looks staat naast Eyes, Hair, Build, Skin, Marks en Voice een knopje "Aa".
+  Tik erop voor woorden met een korte beschrijving: oogkleuren, haarkleuren,
+  kapsels, lichaamsbouw, huid, kenmerken (littekens, tatoeages) en stemmen.
+  Er zijn 552 woorden, met per onderdeel een groep Fantasy (te verbergen).
+- Tik op een woord en het komt in de regel. Tik nog eens en het gaat er weer uit.
+- Een paarse tag laat zien welke personages dat woord al hebben, zodat niet
+  iedereen ice blue eyes krijgt. Woorden die veel gebruikt worden in boeken,
+  hebben het label "often used".
+- Onderaan voeg je je eigen woorden toe. Die gaan via Dropbox mee naar je andere
+  apparaten.
+- Bladeren kan ook via Settings, onder Thesaurus.
