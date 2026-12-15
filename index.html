@@ -151,7 +151,7 @@ svg{flex-shrink:0}
 <input type="file" id="importpick" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const VERSION = '2026-12-15e';
+const VERSION = '2026-12-15f';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -662,13 +662,13 @@ function rambleHTML() {
 function entryHTML() {
   const e = S.entries.find(x => x.id === UI.entryId);
   if (!e) return storyHTML(false);
-  return `<div class="screen nonav narrow"><div class="row between"><button class="btn-round" data-a="go" data-v="story" aria-label="Back">${I.back}</button><span class="tag often" style="margin:0">${esc(KINDS[e.kind].title)}</span></div>
+  return `<div class="screen nonav narrow"><div class="row between"><button class="btn-round" data-a="go" data-v="story" aria-label="Back">${I.back}</button><span class="row g8"><span class="tag often" style="margin:0">${esc(KINDS[e.kind].title)}</span><button class="btn-pill" style="color:var(--accent)" data-a="collect" data-kind="entry" data-id="${e.id}">${I.spark} Collect</button></span></div>
     <input class="field" data-f="etitle" data-id="${e.id}" value="${esc(e.title)}" placeholder="Name this ${esc(KINDS[e.kind].one)}" aria-label="Title" ${e.title ? '' : 'autofocus'} style="font-family:var(--serif);font-size:30px;font-weight:500;line-height:1.2">
     ${levelPickHTML(e.scope, 'entryLevel', e.id)}
     <div class="stack g10 blocks">${e.blocks.map(b => `<div class="card block"><div class="row g4">
         ${UI.rename === b.id ? `<input class="field" data-f="ebname" data-id="${e.id}" data-b="${b.id}" value="${esc(b.name)}" style="font-size:13px;font-weight:600;color:var(--accent)" aria-label="Block name" autofocus>` : `<div class="block-title grow">${esc(b.name)}</div>`}
         <button class="btn-icon muted" data-a="${UI.rename === b.id ? 'renameDone' : 'rename'}" data-b="${b.id}" aria-label="Rename block">${UI.rename === b.id ? '<span style="font-size:13px;font-weight:600;color:var(--accent)">Done</span>' : I.pen}</button>
-        <button class="btn-icon muted" data-a="eblockDel" data-id="${e.id}" data-b="${b.id}" aria-label="Remove block">${I.x}</button></div>
+        ${collectBtn('entry', e.id, b, !(b.text || '').trim())}<button class="btn-icon muted" data-a="eblockDel" data-id="${e.id}" data-b="${b.id}" aria-label="Remove block">${I.x}</button></div>
       <textarea class="field" rows="1" data-f="eblock" data-id="${e.id}" data-b="${b.id}" placeholder="Tap to write…" aria-label="${esc(b.name)}">${esc(b.text)}</textarea></div>`).join('')}</div>
     <button class="btn-dash" data-a="eblockAdd" data-id="${e.id}">${I.plus} Add a block</button>
     <button class="btn-line danger" data-a="entryDel" data-id="${e.id}">Delete this ${esc(KINDS[e.kind].one)}</button></div>`;
@@ -801,9 +801,9 @@ function blockHTML(c, b) {
         ${(() => { const miss = missingLines(b); return miss.length ? `<div class="row g6 wrap" style="padding:2px 0 6px"><span class="tiny muted">Put back:</span>${miss.map(m => `<button class="chip" style="min-height:32px;font-size:13px;padding:0 10px" data-a="restoreLine" data-c="${c.id}" data-b="${b.id}" data-k="${esc(m.label)}">+ ${esc(m.label)}</button>`).join('')}</div>` : ''; })()}
         <div class="tiny muted" style="padding-top:2px">Pinned lines show when the block is folded. To rename a line, tap the pencil next to ${esc(b.name)}.</div></div>`;
     }
-    return `<div class="card block"><div class="row g4">${title}${ren}${helpOn ? '' : qBtn}${fold}</div>${body}</div>`;
+    return `<div class="card block"><div class="row g4">${title}${ren}${helpOn ? '' : qBtn}${collectBtn('char', c.id, b, empty)}${fold}</div>${body}</div>`;
   }
-  return `<div class="card block"><div class="row g4">${title}${ren}${helpOn ? '' : qBtn}</div>${body}</div>`;
+  return `<div class="card block"><div class="row g4">${title}${ren}${helpOn ? '' : qBtn}${collectBtn('char', c.id, b, empty)}</div>${body}</div>`;
 }
 
 function profileHTML(c, wide) {
@@ -816,6 +816,7 @@ function profileHTML(c, wide) {
       <button class="btn-round mobile-only" data-a="go" data-v="list" aria-label="Back to characters">${I.back}</button><span class="wide-only"></span>
       <div class="row g8">
         <button class="btn-round" data-a="go" data-v="charsettings" aria-label="${esc(c.name || 'Character')}'s settings">${I.sliders}</button>
+        <button class="btn-round" style="color:var(--accent)" data-a="collect" data-kind="char" data-id="${c.id}" aria-label="Collect ${esc(c.name || 'this character')} as an image prompt">${I.spark}</button>
         <button class="btn-pill" data-a="helpChar">Help me get started ${tog(c.help)}</button>
       </div>
     </div>
@@ -1055,6 +1056,68 @@ function thesSheetHTML(d) {
       <input class="field card" style="padding:10px 12px" data-f="sd" data-k="desc" value="${esc(d.desc)}" placeholder="What it looks or sounds like (optional)" aria-label="Description">
       <button class="btn-accent" data-a="thesAdd">Add to ${esc(cat.title.toLowerCase())}</button></div>`, 'Done');
 }
+function collectBtn(kind, id, b, empty) {
+  if (empty) return '';
+  return `<button class="btn-icon" style="color:var(--accent)" data-a="collect" data-kind="${kind}" data-id="${id}" data-b="${b.id}" aria-label="Collect ${esc(b.name)} as an image prompt">${I.spark.replace(/22/g, '17')}</button>`;
+}
+const COLLECT_STYLES = {
+  char: [['portrait', 'Painted portrait', 'A painterly fantasy portrait'], ['cover', 'Book cover', 'A romantic fantasy book-cover illustration, without any title text,'], ['photo', 'Photo-real', 'A photorealistic, cinematic portrait'], ['sheet', 'Character sheet', 'A character reference sheet with front, side and back views'], ['sketch', 'Pencil sketch', 'A detailed pencil sketch'], ['water', 'Watercolour', 'A soft watercolour illustration']],
+  place: [['concept', 'Concept art', 'Atmospheric fantasy concept art'], ['photo', 'Photo-real', 'A photorealistic, cinematic establishing shot'], ['painting', 'Oil painting', 'A moody oil painting'], ['map', 'Map style', 'A hand-drawn, map-style fantasy illustration'], ['water', 'Watercolour', 'A soft watercolour illustration']],
+  other: [['concept', 'Concept art', 'Atmospheric fantasy concept art'], ['mood', 'Mood board', 'A mood board collage of images, textures and colours'], ['painting', 'Painting', 'An evocative painting'], ['photo', 'Photo-real', 'A photorealistic, cinematic image']]
+};
+const FRAMES = [['head', 'Head & shoulders', 'framed from the head and shoulders'], ['half', 'Waist up', 'framed from the waist up'], ['full', 'Full body', 'shown full body'], ['scene', 'In a scene', 'shown in a fitting setting from their world']];
+const PRONOUNS = { she: 'she/her', he: 'he/him', they: 'they/them' };
+function collectTarget(d) {
+  if (d.kind === 'char') { const c = charById(d.id); return c ? { obj: c, name: c.name, blocks: c.blocks, styles: COLLECT_STYLES.char } : null; }
+  const e = S.entries.find(x => x.id === d.id); if (!e) return null;
+  return { obj: e, name: e.title, blocks: e.blocks, styles: e.kind === 'place' ? COLLECT_STYLES.place : COLLECT_STYLES.other, entry: e };
+}
+function blockPromptText(b) {
+  if (b.type === 'list') {
+    const ls = b.lines.filter(l => (l.value || '').trim()).map(l => (l.label ? l.label.toLowerCase() + ': ' : '') + l.value.trim());
+    return ls.length ? b.name + ' — ' + ls.join('; ') : '';
+  }
+  const t = (b.text || '').trim().replace(/\s*\n+\s*/g, ' ');
+  return t ? b.name + ' — ' + t : '';
+}
+function buildPrompt(d) {
+  const t = collectTarget(d); if (!t) return '';
+  const st = (t.styles.find(x => x[0] === d.style) || t.styles[0])[2];
+  const blocks = d.b ? t.blocks.filter(b => b.id === d.b) : t.blocks.filter(b => d.inc[b.id] !== false);
+  const parts = blocks.map(blockPromptText).filter(Boolean);
+  let head;
+  if (d.kind === 'char') {
+    const c = t.obj; const fr = (FRAMES.find(x => x[0] === d.frame) || FRAMES[0])[2];
+    head = `${st} of ${c.name || 'a character'}, a fictional character (${PRONOUNS[c.pron] || 'they/them'}), ${d.style === 'sheet' ? 'full body' : fr}.`;
+  } else {
+    const e = t.entry; const what = e.kind === 'place' ? 'a place in a fictional world' : e.kind === 'world' ? 'an idea from a fictional world' : 'notes for a story';
+    head = `${st} of ${e.title || 'this'}, ${what}.`;
+  }
+  const body = parts.length ? '\n\n' + parts.map(p => p.replace(/[.\s]*$/, '.')).join('\n') : '';
+  const extra = (d.extra || '').trim() ? '\n\n' + d.extra.trim().replace(/[.\s]*$/, '.') : '';
+  return head + body + extra + '\n\nNo text, letters or watermarks in the image.';
+}
+function collectSheetHTML(d) {
+  const t = collectTarget(d); if (!t) return '';
+  if (!d.edited) d.text = buildPrompt(d);
+  const chips = (list, key, act) => `<div class="row g8 wrap">${list.map(x => `<button class="chip ${d[key] === x[0] ? 'on' : ''}" data-a="${act}" data-v="${x[0]}">${esc(x[1])}</button>`).join('')}</div>`;
+  const filled = t.blocks.filter(b => blockPromptText(b));
+  const one = d.b && t.blocks.find(b => b.id === d.b);
+  const hasImg = d.kind === 'char' && t.obj.images && t.obj.images.length;
+  return sheetFrame('Collect for Nano Banana', `
+    <div class="small muted" style="line-height:1.45">${one ? `Just <b>${esc(one.name)}</b> of ${esc(t.name || 'this page')}.` : `Everything you filled in for <b>${esc(t.name || 'this page')}</b>, as one prompt.`} Pick a style, copy it and paste it into Gemini.</div>
+    <div class="stack g8"><div class="label">Style</div>${chips(t.styles, 'style', 'cStyle')}</div>
+    ${d.kind === 'char' && d.style !== 'sheet' ? `<div class="stack g8"><div class="label">Framing</div>${chips(FRAMES, 'frame', 'cFrame')}</div>` : ''}
+    ${!one && filled.length ? `<div class="stack g8"><div class="label">Include</div><div class="card list-rows">${filled.map(b => `<button class="srow" style="width:100%;border-left:none;border-right:none;border-bottom:none;background:transparent;text-align:left;padding:0" data-a="cInc" data-b="${b.id}">${check(d.inc[b.id] !== false)}<span class="grow">${esc(b.name)}</span></button>`).join('')}</div></div>` : ''}
+    ${!filled.length ? '<div class="empty-hint">Nothing filled in yet, so the prompt is just a start. Add a few details first for a better picture.</div>' : ''}
+    <label class="stack g6"><span class="label">Anything to add?</span><input class="field card" style="padding:10px 12px" data-f="sd" data-k="extra" value="${esc(d.extra)}" placeholder="e.g. candlelight, rain, holding a sword, autumn"></label>
+    <div class="stack g6"><div class="row between"><span class="label">Prompt</span>${d.edited ? '<button class="btn-text tiny" style="min-height:28px;font-size:12px" data-a="cReset">Rebuild from page</button>' : '<span class="tiny muted">You can edit it here</span>'}</div>
+      <textarea class="field card" id="cprompt" data-f="cprompt" style="padding:12px 14px;min-height:180px;font-size:14px;line-height:1.5">${esc(d.text)}</textarea></div>
+    <div class="row g8"><button class="btn-accent grow" data-a="cCopy">Copy prompt</button>${navigator.share ? '<button class="btn-line" data-a="cShare">Share…</button>' : ''}</div>
+    <a class="btn-line" style="display:flex;align-items:center;justify-content:center" href="https://gemini.google.com/app" target="_blank" rel="noopener">Open Gemini</a>
+    ${hasImg ? `<div class="tiny muted" style="line-height:1.45">Tip: also add ${esc(t.name || 'their')}'s image${t.obj.images.length > 1 ? 's' : ''} in Gemini as a reference, for a closer match.</div>` : ''}`, 'Close');
+}
+function collectRemember() { const d = UI.sd; const m = S.settings.collectPref = S.settings.collectPref || {}; m[d.kind === 'char' ? 'char' : 'entry'] = { style: d.style, frame: d.frame }; save(); }
 function renderSheet() {
   const el = $('#sheet'); const d = UI.sd;
   if (!UI.sheet) { el.innerHTML = ''; return; }
@@ -1187,6 +1250,8 @@ function renderSheet() {
     const ev = S.events.find(x => x.id === d.id);
     h = sheetFrame('Move moment', `<div class="card pad small">${esc(ev.when || '')} ${esc(ev.text || '')}</div>${levelPickHTML(ev.scope, 'evLevel', ev.id)}
       <div class="tiny muted">A moment on the series or world timeline shows up in every book of it.</div>`, 'Close');
+  } else if (UI.sheet === 'collect') {
+    h = collectSheetHTML(d);
   } else if (UI.sheet === 'thes') {
     h = thesSheetHTML(d);
   } else if (UI.sheet === 'img') {
@@ -1467,6 +1532,17 @@ function importData(data) {
 /* ---------- actions ---------- */
 function go(v, extra) { Object.assign(UI, extra || {}); UI.view = v; UI.rename = null; save(); render(); if (!isWide()) window.scrollTo(0, 0); }
 const A = {
+  collect: e => { const kind = e.dataset.kind; const pref = (S.settings.collectPref || {})[kind === 'char' ? 'char' : 'entry'] || {};
+    openSheet('collect', { kind, id: e.dataset.id, b: e.dataset.b || null, inc: {}, style: pref.style || '', frame: pref.frame || 'head', extra: '', edited: false });
+    const t = collectTarget(UI.sd); if (t && !t.styles.some(x => x[0] === UI.sd.style)) { UI.sd.style = t.styles[0][0]; renderSheet(); } },
+  cStyle: e => { UI.sd.style = e.dataset.v; collectRemember(); renderSheet(); },
+  cFrame: e => { UI.sd.frame = e.dataset.v; collectRemember(); renderSheet(); },
+  cInc: e => { const k = e.dataset.b; UI.sd.inc[k] = UI.sd.inc[k] === false; renderSheet(); },
+  cReset: () => { UI.sd.edited = false; renderSheet(); },
+  cCopy: () => { const txt = UI.sd.text || ''; const ok = () => toast('Copied — paste it into Gemini');
+    const fallback = () => { const ta = $('#cprompt'); if (ta) { ta.focus(); ta.select(); try { document.execCommand('copy'); ok(); } catch (x) { toast('Select the text and copy it'); } } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, fallback); else fallback(); },
+  cShare: () => { navigator.share({ text: UI.sd.text || '' }).catch(() => {}); },
   ramble: e => { UI.rambleKey = e.dataset.k; go('ramble'); },
   entryNew: e => { const key = storyKey(); const kind = e.dataset.k;
     const en = { id: uid(), kind, scope: key, title: '', blocks: KINDS[kind].blocks.map(n => ({ id: uid(), name: n, text: '' })), created: now(), updated: now() };
@@ -1708,7 +1784,8 @@ document.addEventListener('input', ev => {
     case 'llabel': b.lines.find(x => x.id === t.dataset.l).label = t.value; break;
     case 'bname': b.name = t.value; b.tpl = null; break;
     case 'search': UI.q = t.value; { const pos = t.selectionStart; render(); const s = $('#searchbox'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } } return;
-    case 'sd': UI.sd[t.dataset.k] = t.value; return;
+    case 'sd': UI.sd[t.dataset.k] = t.value; if (UI.sheet === 'collect' && t.dataset.k === 'extra' && !UI.sd.edited) { UI.sd.text = buildPrompt(UI.sd); const ta = $('#cprompt'); if (ta) { ta.value = UI.sd.text; } } return;
+    case 'cprompt': UI.sd.text = t.value; if (!UI.sd.edited) { UI.sd.edited = true; const h = t.closest('.stack').querySelector('.tiny.muted'); if (h) h.outerHTML = '<button class="btn-text tiny" style="min-height:28px;font-size:12px" data-a="cReset">Rebuild from page</button>'; } return;
     case 'rtext': { let r = rambleFor(t.dataset.k); if (!r) { r = { id: 'r_' + t.dataset.k.replace(/[^a-z0-9]/gi, '_'), scope: t.dataset.k, text: '', updated: 0 }; S.rambles.push(r); } r.text = t.value; r.updated = now(); break; }
     case 'etitle': { const en = S.entries.find(x => x.id === t.dataset.id); en.title = t.value; en.updated = now(); break; }
     case 'eblock': { const en = S.entries.find(x => x.id === t.dataset.id); en.blocks.find(x => x.id === t.dataset.b).text = t.value; en.updated = now(); break; }

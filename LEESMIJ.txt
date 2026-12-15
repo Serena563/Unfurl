@@ -1,4 +1,4 @@
-UNFURL — versie 2026-12-15e
+UNFURL — versie 2026-12-15f
 ===========================
 
 Wat zit erin
@@ -63,3 +63,12 @@ NIEUW IN 2026-12-15e: STORY
 
 BELANGRIJK: zet ook TheWritersDesk-2026-12-15a op GitHub, het liefst eerst. De oude
 TheWritersDesk kent de Story-onderdelen niet en zou ze bij het synchroniseren weggooien.
+
+NIEUW IN 2026-12-15f: COLLECT VOOR NANO BANANA
+- Op het profiel van een personage staat bovenaan een knop met een sterretje. Op een
+  Place-, World- of Notes-pagina staat "Collect". Die verzamelt alles wat je hebt ingevuld
+  tot één Engelse prompt.
+- Elk gevuld blok heeft ook een klein sterretje, om alleen dat blok te verzamelen.
+- Kies een stijl (bv. painted portrait, book cover, character sheet) en bij personages de
+  framing. Vink blokken aan of uit, en voeg iets toe zoals "candlelight".
+- Pas de prompt gerust aan. Tik dan op Copy prompt (of Share) en plak hem in Gemini.
