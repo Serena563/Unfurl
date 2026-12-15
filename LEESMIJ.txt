@@ -1,4 +1,4 @@
-UNFURL — versie 2026-12-15b
+UNFURL — versie 2026-12-15c
 ===========================
 
 Wat zit erin
@@ -44,3 +44,7 @@ NIEUW IN 2026-12-15a: THESAURUS
 
 NIEUW IN 2026-12-15b: Faces — gezichtsvormen, kaak en kin, jukbeenderen, neus,
 mond, wenkbrauwen, uitdrukking in rust en een fantasy-groep (onder meer puntoren).
+
+NIEUW IN 2026-12-15c: per ongeluk een standaardregel weggehaald (zoals Eyes)? Onder de lijst
+staat "Put back:" met knopjes om hem terug te zetten. Geef je een nieuwe regel zelf een naam
+als Eyes of Hair, dan verschijnt het Aa-knopje meteen.

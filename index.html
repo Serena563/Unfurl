@@ -149,7 +149,7 @@ svg{flex-shrink:0}
 <input type="file" id="importpick" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const VERSION = '2026-12-15b';
+const VERSION = '2026-12-15c';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -623,6 +623,11 @@ function listHTML(inCol) {
   </div>${inCol ? '' : `<button class="fab" data-a="newChar">${I.plus} New character</button>${navHTML('list')}`}`;
 }
 
+function missingLines(b) {
+  const sb = b.sid && S.settings.startBlocks.find(x => x.id === b.sid); if (!sb || !sb.lines) return [];
+  const have = new Set(b.lines.map(l => norm(l.label)));
+  return sb.lines.filter(l => l.label && !have.has(norm(l.label)));
+}
 function blockHTML(c, b) {
   const helpOn = c.help || UI.ask[b.id];
   const q = questionFor(c, b);
@@ -653,6 +658,7 @@ function blockHTML(c, b) {
           <button class="btn-icon" style="color:${l.pin ? 'var(--accent)' : 'var(--faint)'}" data-a="pin" data-c="${c.id}" data-b="${b.id}" data-l="${l.id}" aria-label="${l.pin ? 'Unpin from short list' : 'Pin to short list'}">${I.pin(l.pin)}</button>
           <button class="btn-icon muted" data-a="delLine" data-c="${c.id}" data-b="${b.id}" data-l="${l.id}" aria-label="Remove line">${I.x}</button></div>`).join('')}
         <button class="btn-text" style="border-top:1px solid var(--line2);border-radius:0;justify-content:flex-start" data-a="addLine" data-c="${c.id}" data-b="${b.id}">${I.plus} Add a line</button>
+        ${(() => { const miss = missingLines(b); return miss.length ? `<div class="row g6 wrap" style="padding:2px 0 6px"><span class="tiny muted">Put back:</span>${miss.map(m => `<button class="chip" style="min-height:32px;font-size:13px;padding:0 10px" data-a="restoreLine" data-c="${c.id}" data-b="${b.id}" data-k="${esc(m.label)}">+ ${esc(m.label)}</button>`).join('')}</div>` : ''; })()}
         <div class="tiny muted" style="padding-top:2px">Pinned lines show when the block is folded.</div></div>`;
     }
     return `<div class="card block"><div class="row g4">${title}${ren}${helpOn ? '' : qBtn}${fold}</div>${body}</div>`;
@@ -1412,6 +1418,11 @@ const A = {
   pin: e => { const l = findLine(e); l.pin = !l.pin; save(); render(); },
   delLine: e => { const c = charById(e.dataset.c), b = c.blocks.find(x => x.id === e.dataset.b), l = findLine(e);
     if ((l.value || '').trim() && !confirm(`Remove the line “${l.label}”?`)) return; logChange(c, b, l, l.value, ''); b.lines = b.lines.filter(x => x !== l); save(); render(); },
+  restoreLine: e => { const c = charById(e.dataset.c), b = c.blocks.find(x => x.id === e.dataset.b); const sb = S.settings.startBlocks.find(x => x.id === b.sid);
+    const want = sb.lines.find(l => l.label === e.dataset.k); if (!want) return;
+    const order = sb.lines.map(l => norm(l.label)); const idx = order.indexOf(norm(want.label));
+    let at = b.lines.length; for (let i = 0; i < b.lines.length; i++) { const j = order.indexOf(norm(b.lines[i].label)); if (j > idx) { at = i; break; } }
+    b.lines.splice(at, 0, { id: uid(), label: want.label, value: '', pin: !!want.pin }); c.updated = now(); save(); render(); toast(want.label + ' is back'); },
   addLine: e => { const c = charById(e.dataset.c), b = c.blocks.find(x => x.id === e.dataset.b); const l = { id: uid(), label: '', value: '', pin: false }; b.lines.push(l); save(); render();
     document.querySelector(`[data-f=llabel][data-l="${l.id}"]`)?.focus(); },
   addBlock: e => openSheet('addBlock', { cid: e.dataset.c, start: !!e.dataset.start, name: '', type: 'text' }),
@@ -1512,6 +1523,7 @@ document.addEventListener('focusout', ev => {
   }
   if (f === 'bname') { save(); setTimeout(() => { if (UI.rename && !document.activeElement?.matches('[data-f=bname]')) UI.rename = null; }, 150); }
   if (f === 'cname' || f === 'btext' || f === 'lval') setTimeout(refreshList, 250);
+  if (f === 'llabel') { save(); setTimeout(() => { const a = document.activeElement; if (!a || !a.dataset || !['lval', 'llabel'].includes(a.dataset.f)) render(); else { const id = a.dataset.l, k = a.dataset.f, pos = a.selectionStart; render(); const el = document.querySelector(`[data-f=${k}][data-l="${id}"]`); if (el) { el.focus(); try { el.setSelectionRange(pos, pos); } catch (e) {} } } }, 120); }
 });
 document.addEventListener('input', ev => {
   const t = ev.target; const f = t.dataset && t.dataset.f; if (!f) return;
