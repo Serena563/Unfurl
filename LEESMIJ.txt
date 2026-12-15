@@ -1,4 +1,4 @@
-UNFURL — versie 2026-12-15c
+UNFURL — versie 2026-12-15d
 ===========================
 
 Wat zit erin
@@ -48,3 +48,7 @@ mond, wenkbrauwen, uitdrukking in rust en een fantasy-groep (onder meer puntoren
 NIEUW IN 2026-12-15c: per ongeluk een standaardregel weggehaald (zoals Eyes)? Onder de lijst
 staat "Put back:" met knopjes om hem terug te zetten. Geef je een nieuwe regel zelf een naam
 als Eyes of Hair, dan verschijnt het Aa-knopje meteen.
+
+NIEUW IN 2026-12-15d: de namen van de regels (Eyes, Hair...) staan vast, zodat je ze niet per
+ongeluk overschrijft. Hernoemen kan via het potloodje bij Looks. Het invulvak is nu duidelijk
+zichtbaar. Was een beschrijving toch in de naam terechtgekomen, dan zet de app dat vanzelf goed.
