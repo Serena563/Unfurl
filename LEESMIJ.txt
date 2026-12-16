@@ -1,4 +1,4 @@
-UNFURL — versie 2026-12-16a
+UNFURL — versie 2026-12-16e
 ===========================
 
 Wat zit erin
@@ -73,8 +73,10 @@ NIEUW IN 2026-12-15f: COLLECT VOOR NANO BANANA
   framing. Vink blokken aan of uit, en voeg iets toe zoals "candlelight".
 - Pas de prompt gerust aan. Tik dan op Copy prompt (of Share) en plak hem in Gemini.
 
-NIEUW IN 2026-12-16a: GETTING TO KNOW (SAMEN MET THEWRITERSDESK)
-- Onder "Add a block" op een personage staan de vragen uit TheWritersDesk ("What she is good
-  at", "Where she is weak", enz.). Tik op "+ All" of op één vraag om hem als blok toe te voegen.
-- Wat je daarin schrijft, komt via Dropbox in TheWritersDesk bij "Getting to know", en wat je
-  daar schrijft komt hier. De knopjes verschijnen zodra Dropbox-sync aan staat.
+NIEUW IN 2026-12-16b: GETTING TO KNOW, ÉÉN VERSIE
+- Elk personage begint met "Getting to know [naam]": dezelfde zeven vragen als in
+  TheWritersDesk, in dezelfde woorden en volgorde. Het zijn dezelfde velden: je vult ze één keer
+  in, in de app die je open hebt.
+- Looks is de enige plek voor het uiterlijk. In TheWritersDesk staat Looks nu op de plek van
+  Appearance (vanaf TheWritersDesk-2026-12-16a).
+- Heb je alle zeven vragen beantwoord, dan krijg je een klein felicitatie-berichtje.

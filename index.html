@@ -151,7 +151,7 @@ svg{flex-shrink:0}
 <input type="file" id="importpick" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const VERSION = '2026-12-16a';
+const VERSION = '2026-12-16e';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -200,9 +200,9 @@ const tog = on => `<span class="tog ${on ? 'on' : ''}"><span></span></span>`;
 
 /* ---------- pronouns & templates ---------- */
 const PRON = {
-  she:  { they: 'she', them: 'her', their: 'her', s: 's', es: 'es', ies: 'ies', has: "'s", are: 'is', have: 'has' },
-  he:   { they: 'he', them: 'him', their: 'his', s: 's', es: 'es', ies: 'ies', has: "'s", are: 'is', have: 'has' },
-  they: { they: 'they', them: 'them', their: 'their', s: '', es: '', ies: 'y', has: "'ve", are: 'are', have: 'have' }
+  she:  { themself: 'herself', they: 'she', them: 'her', their: 'her', s: 's', es: 'es', ies: 'ies', has: "'s", are: 'is', have: 'has' },
+  he:   { themself: 'himself', they: 'he', them: 'him', their: 'his', s: 's', es: 'es', ies: 'ies', has: "'s", are: 'is', have: 'has' },
+  they: { themself: 'themself', they: 'they', them: 'them', their: 'their', s: '', es: '', ies: 'y', has: "'ve", are: 'are', have: 'have' }
 };
 function fill(t, p) { const f = PRON[p] || PRON.they; return String(t || '').replace(/\{(\w+)\}/g, (m, k) => f[k] ?? m); }
 function toTpl(text) {
@@ -263,12 +263,12 @@ function defaultState() {
     settings: {
       dark: false, helpDefault: false, declined: [], lastBackup: null, dropboxKey: '',
       startBlocks: [
-        { id: 'sb_looks', tpl: 'Looks', type: 'list', lines: [
+        { id: 'sb_looks', tpl: 'Appearance', type: 'list', lines: [
           { label: 'Eyes', pin: true }, { label: 'Hair', pin: true }, { label: 'Face', pin: false },
           { label: 'Skin', pin: false }, { label: 'Build', pin: true }, { label: 'Marks', pin: true }, { label: 'Voice', pin: false } ] },
-        { id: 'sb_from', tpl: 'Where {they} come{s} from', type: 'text', lines: [] },
-        { id: 'sb_through', tpl: 'What {they}{has} been through', type: 'text', lines: [] },
-        { id: 'sb_who', tpl: 'Who {they} {are}', type: 'text', lines: [] }
+        { id: 'sb_who', tpl: 'Personality', type: 'text', lines: [] },
+        { id: 'sb_from', tpl: 'Background', type: 'text', lines: [] },
+        { id: 'sb_through', tpl: 'What {they}{has} been through', type: 'text', lines: [] }
       ],
       questions: [
         { id: 'q_looks', sid: 'sb_looks', text: 'What do people notice first about {them}?', on: true },
@@ -290,6 +290,19 @@ function repairLines(s, b) {
   if (b.lines.some((l, i) => !bad[i] && !known.has(norm(l.label)))) return;
   b.lines.forEach((l, i) => { if (bad[i]) { l.value = l.label; l.label = sb.lines[i].label; } });
 }
+const DESK_NAMES = { sb_looks: ['Looks', 'Appearance'], sb_who: ['Who {they} {are}', 'Personality'], sb_from: ['Where {they} come{s} from', 'Background'] };
+function deskWords(s) {
+  for (const sb of s.settings.startBlocks || []) { const r = DESK_NAMES[sb.id]; if (r && sb.tpl === r[0]) sb.tpl = r[1]; }
+  for (const c of s.chars) for (const b of c.blocks) { const r = DESK_NAMES[b.sid];
+    if (r && (b.tpl === r[0] || b.name === fill(r[0], c.pron || 'they'))) { b.tpl = r[1]; b.name = r[1]; } }
+  if (!s.settings.deskOrder) {
+    s.settings.deskOrder = 1;
+    const st = s.settings.startBlocks || []; const iw = st.findIndex(x => x.id === 'sb_who'), ifr = st.findIndex(x => x.id === 'sb_from');
+    if (iw > -1 && ifr > -1 && ifr < iw) { const [w] = st.splice(iw, 1); st.splice(ifr, 0, w); }
+    for (const c of s.chars) { const iw2 = c.blocks.findIndex(b => b.sid === 'sb_who'), if2 = c.blocks.findIndex(b => b.sid === 'sb_from');
+      if (iw2 > -1 && if2 > -1 && if2 < iw2) { const [w] = c.blocks.splice(iw2, 1); c.blocks.splice(if2, 0, w); } }
+  }
+}
 function normalize(s) {
   const d = defaultState();
   s = s && typeof s === 'object' ? s : d;
@@ -300,6 +313,7 @@ function normalize(s) {
     c.pron = c.pron || 'they'; if (c.hue == null) c.hue = 0;
     for (const b of c.blocks) { b.lines = b.lines || []; if (!b.type) b.type = 'text'; if (b.text == null) b.text = ''; repairLines(s, b); }
   }
+  deskWords(s);
   return s;
 }
 let S = defaultState();
@@ -766,6 +780,69 @@ function missingLines(b) {
   const have = new Set(b.lines.map(l => norm(l.label)));
   return sb.lines.filter(l => l.label && !have.has(norm(l.label)));
 }
+const fillQ = (q, c) => fill(q.replace(/\{n\}/g, (c.name || '').trim() || 'they'), c.pron).replace(/^./, x => x.toUpperCase());
+/* the "Getting to know" questions, worded as in TheWritersDesk: same sid, so both apps share one text */
+const KNOW_Q = { twd_k_good: n => `What is ${n} good at?`, twd_k_weak: n => `Where is ${n} weak?`, twd_k_cares: n => `What does ${n} care about?`,
+  twd_k_drives: n => `What drives ${n}?`, twd_k_moods: n => `What are ${n}'s moods?`, sb_through: n => `What has ${n} been through?`, twd_k_become: n => `Who will ${n} become?` };
+function knowCheer(c) {
+  const done = DESK_Q.filter(([sid]) => { const b = c.blocks.find(x => x.sid === sid && x.type === 'text'); return b && (b.text || '').trim(); }).length;
+  const el = document.querySelector(`[data-known="${c.id}"]`); if (el) el.textContent = done + ' of ' + DESK_Q.length;
+  const dl = document.querySelector(`[data-deep="${c.id}"]`); if (dl) dl.textContent = deepDone(c) + ' of ' + DEEP_Q.length;
+  const all = done === DESK_Q.length;
+  if (all && !c.knownAll) { c.knownAll = true; toast(`You've answered every question for ${c.name || 'them'}. Everything you know is kept here now.`); }
+}
+const DEEP_Q = [
+  ['uf_d_unique', 'What makes {n} unique?'],
+  ['uf_d_feel', 'What does {n} feel most often?'],
+  ['uf_d_joy', 'What brings {n} joy?'],
+  ['uf_d_hurts', 'What hurts {n}?'],
+  ['uf_d_love', 'How does {n} show love?'],
+  ['uf_d_anger', 'How does {n} show anger?'],
+  ['uf_d_hide', 'What does {n} hide from others?'],
+  ['uf_d_loyal', 'Who {are} {they} loyal to?'],
+  ['uf_d_guilt', 'What does {n} feel guilty about?'],
+  ['uf_d_noforgive', 'What will {n} never forgive?'],
+  ['uf_d_forgive', 'Will {n} learn to forgive? To understand that what happened was not in {their} hands or anyone else\'s, but was set before {they} had any influence on it?'],
+  ['uf_d_broken', 'What is broken in {n}?'],
+  ['uf_d_unfixable', 'What can\'t be fixed, but {n} will learn to live with?'],
+  ['uf_d_fixing', 'What {are} {they} trying to fix in {themself}?'],
+  ['uf_d_shaped', 'What shaped {n}: the people, the world {they} grew up in, the things that happened to {them}?'],
+  ['uf_d_taught', 'What did life teach {n}?'],
+  ['uf_d_overagain', 'What does {n} believe happens to {them} over and over, that makes it feel like it\'s always {their} mistake?'],
+  ['uf_d_wrong', 'What does {n} always do when things go wrong?'],
+  ['uf_d_right', 'And what does {n} do when things go right?'],
+  ['uf_d_selftalk', 'How does {n} talk about {themself}?'],
+  ['uf_d_selftalk2', 'How has the way {n} talks about {themself} changed by the end?'],
+  ['uf_d_nevertalk', 'What does {n} never talk about?'],
+  ['uf_d_become', 'What could {n} become, if nothing stood in {their} way?'],
+  ['uf_d_inway', 'What stands in {their} way, inside {them} and around {them}?'],
+  ['uf_d_seesmore', 'Who sees more in {n} than {they} see{s} in {themself}?']
+];
+const DEEP_SET = Object.fromEntries(DEEP_Q);
+const isKnow = b => b.type === 'text' && (!!KNOW_Q[b.sid] || !!DEEP_SET[b.sid]);
+const deepDone = c => DEEP_Q.filter(([sid]) => { const b = c.blocks.find(x => x.sid === sid && x.type === 'text'); return b && (b.text || '').trim(); }).length;
+function deepHTML(c) {
+  const n = esc((c.name || '').trim() || 'they');
+  const open = UI.open['deep' + c.id] === true;
+  const rows = DEEP_Q.map(([sid, q0]) => { const b = c.blocks.find(x => x.sid === sid && x.type === 'text'); const q = esc(fillQ(q0, c));
+    return `<label class="stack g6" style="margin-top:6px"><span style="font-family:var(--serif);font-size:16px;font-weight:600;line-height:1.35">${q}</span>
+      <textarea class="field" rows="1" style="padding:10px 12px;min-height:56px;background:var(--bg);border-radius:12px" ${b ? `data-f="btext" data-c="${c.id}" data-b="${b.id}"` : `data-f="ktext" data-c="${c.id}" data-k="${sid}"`} aria-label="${q}">${esc(b ? b.text : '')}</textarea></label>`; }).join('');
+  return `<div class="card block"><button class="row between" style="border:none;background:transparent;padding:0;text-align:left;width:100%" data-a="deepFold" data-c="${c.id}">
+      <span style="font-family:var(--serif);font-size:20px">Getting to know ${n} deeper</span><span class="small muted row g4"><span data-deep="${c.id}">${deepDone(c)} of ${DEEP_Q.length}</span><span style="display:flex;transform:${open ? 'rotate(180deg)' : 'none'}">${I.dn}</span></span></button>
+    ${open ? `<div class="small muted" style="line-height:1.45">For when you know ${n} a little better. Answer in any order, as much or as little as you like.</div>${rows}` : ''}</div>`;
+}
+function knowHTML(c) {
+  const n = esc((c.name || '').trim() || 'they');
+  const done = DESK_Q.filter(([sid]) => { const b = c.blocks.find(x => x.sid === sid && x.type === 'text'); return b && (b.text || '').trim(); }).length;
+  const open = UI.open['know' + c.id] !== false;
+  const rows = DESK_Q.map(([sid]) => { const b = c.blocks.find(x => x.sid === sid && x.type === 'text');
+    const q = KNOW_Q[sid](n);
+    return `<label class="stack g6" style="margin-top:6px"><span style="font-family:var(--serif);font-size:16px;font-weight:600">${q}</span>
+      <textarea class="field" rows="1" style="padding:10px 12px;min-height:56px;background:var(--bg);border-radius:12px" ${b ? `data-f="btext" data-c="${c.id}" data-b="${b.id}"` : `data-f="ktext" data-c="${c.id}" data-k="${sid}"`} aria-label="${q}">${esc(b ? b.text : '')}</textarea></label>`; }).join('');
+  return `<div class="card block"><button class="row between" style="border:none;background:transparent;padding:0;text-align:left;width:100%" data-a="knowFold" data-c="${c.id}">
+      <span style="font-family:var(--serif);font-size:20px">Getting to know ${n}</span><span class="small muted row g4"><span data-known="${c.id}">${done} of ${DESK_Q.length}</span><span style="display:flex;transform:${open ? 'rotate(180deg)' : 'none'}">${I.dn}</span></span></button>
+    ${open ? `<div class="small muted" style="line-height:1.45">Write down what you know, once, so you don't have to carry it in your head. Empty is fine. Come back whenever you know more.</div>${rows}` : ''}</div>`;
+}
 /* the "Getting to know" questions of TheWritersDesk: same sid, so both apps share the block */
 const DESK_Q = [['twd_k_good', 'What {they} {are} good at'], ['twd_k_weak', 'Where {they} {are} weak'], ['twd_k_cares', 'What {they} care{s} about'],
   ['twd_k_drives', 'What drives {them}'], ['twd_k_moods', 'Moods'], ['sb_through', 'What {they}{has} been through'], ['twd_k_become', 'Who {they} will become']];
@@ -838,9 +915,10 @@ function profileHTML(c, wide) {
     <label class="stack g6"><span class="label">Jot something down</span>
       <span class="jot"><input id="jot" placeholder="No heading needed…" data-c="${c.id}" enterkeyhint="done"><button class="go" data-a="jot" data-c="${c.id}" aria-label="Save note" style="color:var(--on-accent)">${I.arrow}</button></span></label>
     ${notes.length ? `<div class="stack g8">${notes.map(n => noteCard(n, false)).join('')}</div>` : ''}
-    <div class="stack g10 blocks">${c.blocks.map(b => blockHTML(c, b)).join('')}</div>
+    ${knowHTML(c)}
+    ${deepHTML(c)}
+    <div class="stack g10 blocks">${c.blocks.filter(b => !isKnow(b)).map(b => blockHTML(c, b)).join('')}</div>
     <button class="btn-dash" data-a="addBlock" data-c="${c.id}">${I.plus} Add a block</button>
-    ${deskQuestionsHTML(c)}
     <div class="stack g10">
       <button class="row between" style="border:none;background:transparent;padding:0;text-align:left" data-a="go" data-v="connections" data-focus="${c.id}"><span style="font-family:var(--serif);font-size:20px">Connections</span><span class="small muted">See all →</span></button>
       <div class="row g8 wrap">${links.map(l => { const o = charById(l.a === c.id ? l.b : l.a); if (!o) return '';
@@ -1544,6 +1622,8 @@ function importData(data) {
 /* ---------- actions ---------- */
 function go(v, extra) { Object.assign(UI, extra || {}); UI.view = v; UI.rename = null; save(); render(); if (!isWide()) window.scrollTo(0, 0); }
 const A = {
+  deepFold: e => { const k = 'deep' + e.dataset.c; UI.open[k] = UI.open[k] !== true; render(); },
+  knowFold: e => { const k = 'know' + e.dataset.c; UI.open[k] = UI.open[k] === false; render(); },
   deskAdd: e => { const c = charById(e.dataset.c); const list = e.dataset.k === 'all' ? deskMissing(c) : DESK_Q.filter(([sid]) => sid === e.dataset.k);
     for (const [sid, tpl] of list) { if (c.blocks.some(b => b.sid === sid && b.type === 'text')) continue; c.blocks.push({ id: uid(), sid, tpl, name: fill(tpl, c.pron), type: 'text', text: '', lines: [] }); }
     c.updated = now(); save(); render(); toast(list.length > 1 ? 'Added the questions' : 'Added'); },
@@ -1794,11 +1874,14 @@ document.addEventListener('input', ev => {
   if (t.tagName === 'TEXTAREA') { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }
   switch (f) {
     case 'cname': c.name = t.value; c.updated = now(); break;
-    case 'btext': b.text = t.value; break;
+    case 'btext': b.text = t.value; if (isKnow(b)) knowCheer(c); break;
     case 'lval': b.lines.find(x => x.id === t.dataset.l).value = t.value; break;
     case 'llabel': b.lines.find(x => x.id === t.dataset.l).label = t.value; break;
     case 'bname': b.name = t.value; b.tpl = null; break;
     case 'search': UI.q = t.value; { const pos = t.selectionStart; render(); const s = $('#searchbox'); if (s) { s.focus(); s.setSelectionRange(pos, pos); } } return;
+    case 'ktext': { const sid = t.dataset.k; const tpl = (DESK_Q.find(x => x[0] === sid) || [])[1] || null; let b = c.blocks.find(x => x.sid === sid && x.type === 'text');
+      if (!b) { b = { id: uid(), sid, tpl, name: tpl ? fill(tpl, c.pron) : fillQ(DEEP_SET[sid], c), type: 'text', text: '', lines: [] }; c.blocks.push(b); }
+      b.text = t.value; knowCheer(c); c.updated = now(); t.dataset.f = 'btext'; t.dataset.b = b.id; delete t.dataset.k; if (editStart && editStart.el === t) {} else editStart = { el: t, value: '' }; break; }
     case 'sd': UI.sd[t.dataset.k] = t.value; if (UI.sheet === 'collect' && t.dataset.k === 'extra' && !UI.sd.edited) { UI.sd.text = buildPrompt(UI.sd); const ta = $('#cprompt'); if (ta) { ta.value = UI.sd.text; } } return;
     case 'cprompt': UI.sd.text = t.value; if (!UI.sd.edited) { UI.sd.edited = true; const h = t.closest('.stack').querySelector('.tiny.muted'); if (h) h.outerHTML = '<button class="btn-text tiny" style="min-height:28px;font-size:12px" data-a="cReset">Rebuild from page</button>'; } return;
     case 'rtext': { let r = rambleFor(t.dataset.k); if (!r) { r = { id: 'r_' + t.dataset.k.replace(/[^a-z0-9]/gi, '_'), scope: t.dataset.k, text: '', updated: 0 }; S.rambles.push(r); } r.text = t.value; r.updated = now(); break; }
