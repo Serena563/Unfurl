@@ -1,4 +1,4 @@
-UNFURL — versie 2026-12-15f
+UNFURL — versie 2026-12-16a
 ===========================
 
 Wat zit erin
@@ -72,3 +72,9 @@ NIEUW IN 2026-12-15f: COLLECT VOOR NANO BANANA
 - Kies een stijl (bv. painted portrait, book cover, character sheet) en bij personages de
   framing. Vink blokken aan of uit, en voeg iets toe zoals "candlelight".
 - Pas de prompt gerust aan. Tik dan op Copy prompt (of Share) en plak hem in Gemini.
+
+NIEUW IN 2026-12-16a: GETTING TO KNOW (SAMEN MET THEWRITERSDESK)
+- Onder "Add a block" op een personage staan de vragen uit TheWritersDesk ("What she is good
+  at", "Where she is weak", enz.). Tik op "+ All" of op één vraag om hem als blok toe te voegen.
+- Wat je daarin schrijft, komt via Dropbox in TheWritersDesk bij "Getting to know", en wat je
+  daar schrijft komt hier. De knopjes verschijnen zodra Dropbox-sync aan staat.

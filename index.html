@@ -151,7 +151,7 @@ svg{flex-shrink:0}
 <input type="file" id="importpick" accept="application/json,.json" hidden>
 <script>
 'use strict';
-const VERSION = '2026-12-15f';
+const VERSION = '2026-12-16a';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -766,6 +766,17 @@ function missingLines(b) {
   const have = new Set(b.lines.map(l => norm(l.label)));
   return sb.lines.filter(l => l.label && !have.has(norm(l.label)));
 }
+/* the "Getting to know" questions of TheWritersDesk: same sid, so both apps share the block */
+const DESK_Q = [['twd_k_good', 'What {they} {are} good at'], ['twd_k_weak', 'Where {they} {are} weak'], ['twd_k_cares', 'What {they} care{s} about'],
+  ['twd_k_drives', 'What drives {them}'], ['twd_k_moods', 'Moods'], ['sb_through', 'What {they}{has} been through'], ['twd_k_become', 'Who {they} will become']];
+const deskInUse = () => ufOn() || S.chars.some(c => c.blocks.some(b => /^twd_/.test(b.sid || '')));
+function deskMissing(c) { return DESK_Q.filter(([sid]) => !c.blocks.some(b => b.sid === sid && b.type === 'text')); }
+function deskQuestionsHTML(c) {
+  if (!deskInUse()) return '';
+  const miss = deskMissing(c); if (!miss.length) return '';
+  return `<div class="stack g8"><div class="tiny muted" style="line-height:1.45">Getting to know ${esc(c.name || 'them')}, the questions from TheWritersDesk. Add them here and they stay in sync both ways.</div>
+    <div class="row g6 wrap">${miss.length > 1 ? `<button class="chip on" style="min-height:32px;font-size:13px;padding:0 12px" data-a="deskAdd" data-c="${c.id}" data-k="all">+ All ${miss.length}</button>` : ''}${miss.map(([sid, tpl]) => `<button class="chip" style="min-height:32px;font-size:13px;padding:0 10px" data-a="deskAdd" data-c="${c.id}" data-k="${sid}">+ ${esc(fill(tpl, c.pron))}</button>`).join('')}</div></div>`;
+}
 function blockHTML(c, b) {
   const helpOn = c.help || UI.ask[b.id];
   const q = questionFor(c, b);
@@ -829,6 +840,7 @@ function profileHTML(c, wide) {
     ${notes.length ? `<div class="stack g8">${notes.map(n => noteCard(n, false)).join('')}</div>` : ''}
     <div class="stack g10 blocks">${c.blocks.map(b => blockHTML(c, b)).join('')}</div>
     <button class="btn-dash" data-a="addBlock" data-c="${c.id}">${I.plus} Add a block</button>
+    ${deskQuestionsHTML(c)}
     <div class="stack g10">
       <button class="row between" style="border:none;background:transparent;padding:0;text-align:left" data-a="go" data-v="connections" data-focus="${c.id}"><span style="font-family:var(--serif);font-size:20px">Connections</span><span class="small muted">See all →</span></button>
       <div class="row g8 wrap">${links.map(l => { const o = charById(l.a === c.id ? l.b : l.a); if (!o) return '';
@@ -1532,6 +1544,9 @@ function importData(data) {
 /* ---------- actions ---------- */
 function go(v, extra) { Object.assign(UI, extra || {}); UI.view = v; UI.rename = null; save(); render(); if (!isWide()) window.scrollTo(0, 0); }
 const A = {
+  deskAdd: e => { const c = charById(e.dataset.c); const list = e.dataset.k === 'all' ? deskMissing(c) : DESK_Q.filter(([sid]) => sid === e.dataset.k);
+    for (const [sid, tpl] of list) { if (c.blocks.some(b => b.sid === sid && b.type === 'text')) continue; c.blocks.push({ id: uid(), sid, tpl, name: fill(tpl, c.pron), type: 'text', text: '', lines: [] }); }
+    c.updated = now(); save(); render(); toast(list.length > 1 ? 'Added the questions' : 'Added'); },
   collect: e => { const kind = e.dataset.kind; const pref = (S.settings.collectPref || {})[kind === 'char' ? 'char' : 'entry'] || {};
     openSheet('collect', { kind, id: e.dataset.id, b: e.dataset.b || null, inc: {}, style: pref.style || '', frame: pref.frame || 'head', extra: '', edited: false });
     const t = collectTarget(UI.sd); if (t && !t.styles.some(x => x[0] === UI.sd.style)) { UI.sd.style = t.styles[0][0]; renderSheet(); } },
